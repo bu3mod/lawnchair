@@ -16,8 +16,10 @@ import android.graphics.RectF
 import android.graphics.drawable.AdaptiveIconDrawable
 import android.net.Uri
 import android.os.RemoteException
+import android.os.SystemClock
 import android.os.UserHandle
 import android.util.Log
+import android.view.HapticFeedbackConstants
 import android.view.View
 import android.widget.Toast
 import androidx.compose.foundation.layout.PaddingValues
@@ -86,6 +88,154 @@ class LawnchairShortcut {
                         true
                     },
                 ),
+                true,
+            ) != null
+        }
+
+        // Nova-parity (nova-v11): holding a desktop widget still for about
+        // 6 seconds in total opens the same style popup menu as icons, so
+        // the widget can be deleted without a drag drop target (the top
+        // delete/uninstall bar was removed in nova-v9). The watcher is
+        // started right after the normal long-press drag begins; if the
+        // finger moves significantly or the drag ends first, nothing
+        // happens and drag/resize behavior is unchanged.
+        private const val WIDGET_LONG_HOLD_MS = 5500L
+        private const val WIDGET_LONG_HOLD_POLL_MS = 100L
+        private const val WIDGET_LONG_HOLD_SLOP_DP = 24f
+
+        @JvmStatic
+        fun scheduleWidgetLongHoldMenu(
+            launcher: LawnchairLauncher,
+            hostView: View,
+            info: ItemInfo,
+        ) {
+            val dragController = launcher.dragController
+            val dragObject = dragController.mDragObject ?: return
+            val startTime = SystemClock.uptimeMillis()
+            val slopPx = (
+                WIDGET_LONG_HOLD_SLOP_DP *
+                    launcher.resources.displayMetrics.density
+                ).toInt()
+            var startX = dragObject.x
+            var startY = dragObject.y
+            val watcher = object : Runnable {
+                override fun run() {
+                    if (!dragController.isDragging ||
+                        dragController.mDragObject !== dragObject ||
+                        dragObject.cancelled || dragObject.dragComplete
+                    ) {
+                        return
+                    }
+                    if (startX < 0) {
+                        startX = dragObject.x
+                        startY = dragObject.y
+                    }
+                    val dx = dragObject.x - startX
+                    val dy = dragObject.y - startY
+                    if (dx * dx + dy * dy > slopPx * slopPx) {
+                        return
+                    }
+                    if (SystemClock.uptimeMillis() - startTime >= WIDGET_LONG_HOLD_MS) {
+                        // Cancel the drag cleanly: the widget stays in place
+                        // and no drop/delete side effect happens.
+                        dragController.cancelDrag()
+                        hostView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                        hostView.post { showWidgetPopup(launcher, hostView, info) }
+                        return
+                    }
+                    hostView.postDelayed(this, WIDGET_LONG_HOLD_POLL_MS)
+                }
+            }
+            hostView.postDelayed(watcher, WIDGET_LONG_HOLD_POLL_MS)
+        }
+
+        fun showWidgetPopup(
+            launcher: LawnchairLauncher,
+            hostView: View,
+            info: ItemInfo,
+        ): Boolean {
+            val prefs2 = PreferenceManager2.getInstance(launcher)
+            val locked = prefs2.lockHomeScreen.firstCached()
+            val items = mutableListOf<OptionsPopupView.OptionItem>()
+            items += OptionsPopupView.OptionItem(
+                launcher,
+                R.string.app_info_drop_target_label,
+                R.drawable.ic_info_no_shadow,
+                StatsLogManager.LauncherEvent.IGNORE,
+            ) {
+                val bounds = Rect()
+                launcher.dragLayer.getDescendantRectRelativeToSelf(hostView, bounds)
+                PackageManagerHelper.startDetailsActivityForInfo(
+                    launcher,
+                    info,
+                    bounds,
+                    null,
+                )
+                true
+            }
+            if (!locked) {
+                items += OptionsPopupView.OptionItem(
+                    launcher,
+                    R.string.remove_drop_target_label,
+                    R.drawable.ic_remove_no_shadow,
+                    StatsLogManager.LauncherEvent.IGNORE,
+                ) {
+                    AbstractFloatingView.closeAllOpenViewsExcept(
+                        launcher,
+                        AbstractFloatingView.TYPE_FOLDER,
+                    )
+                    val handler = launcher.dropTargetHandler
+                    handler.prepareToUndoDelete()
+                    handler.onDeleteComplete(info, hostView)
+                    true
+                }
+            }
+            if (!locked && prefs2.freePlacement.firstCached() &&
+                info.container == CONTAINER_DESKTOP
+            ) {
+                items += OptionsPopupView.OptionItem(
+                    launcher,
+                    R.string.free_align_row,
+                    R.drawable.ic_align_row,
+                    StatsLogManager.LauncherEvent.IGNORE,
+                ) {
+                    launcher.workspace.alignFreeItem(info, hostView, true)
+                    true
+                }
+                items += OptionsPopupView.OptionItem(
+                    launcher,
+                    R.string.free_align_column,
+                    R.drawable.ic_align_column,
+                    StatsLogManager.LauncherEvent.IGNORE,
+                ) {
+                    launcher.workspace.alignFreeItem(info, hostView, false)
+                    true
+                }
+                items += OptionsPopupView.OptionItem(
+                    launcher,
+                    R.string.free_distribute_row,
+                    R.drawable.ic_distribute_row,
+                    StatsLogManager.LauncherEvent.IGNORE,
+                ) {
+                    launcher.workspace.distributeFreeBand(info, hostView, true)
+                    true
+                }
+                items += OptionsPopupView.OptionItem(
+                    launcher,
+                    R.string.free_distribute_column,
+                    R.drawable.ic_distribute_column,
+                    StatsLogManager.LauncherEvent.IGNORE,
+                ) {
+                    launcher.workspace.distributeFreeBand(info, hostView, false)
+                    true
+                }
+            }
+            val bounds = Rect()
+            launcher.dragLayer.getDescendantRectRelativeToSelf(hostView, bounds)
+            return OptionsPopupView.show<LawnchairLauncher>(
+                launcher,
+                RectF(bounds),
+                items,
                 true,
             ) != null
         }

@@ -213,3 +213,26 @@ Rules (user, 2026-12-19):
   SHA256SUMS all 10 versions OK, HTTP 200 (download SHA match).
 - Not yet verified on device; awaiting user retest (half-cell resize
   feel, persistence across restart, min-size behavior).
+
+## nova-v11-longpress-menu (2026-12-20, commit 7b39a02)
+- Widget super-long-press: holding a desktop widget still for about
+  6 seconds total (5.5s after long-press recognition, 24dp movement
+  slop) cancels the drag cleanly and opens an icon-style popup:
+  app info, remove (undo snackbar), and align/distribute in free
+  mode. Moving or releasing earlier keeps normal drag/resize.
+- Folder long-press popup gains remove and align/distribute next to
+  the cover-mode toggle (plain long-press, drag still starts on
+  move). Folder removal deletes the folder and its shortcut rows
+  only; contained apps are not uninstalled. Undo snackbar included.
+- Sync commit 393eebf: protobuf 4.37.1, README fork-notice wording,
+  and .github/workflows/nova-release.yml from the GitHub fork branch.
+- APK: Lawnchair-nova-v11-longpress-menu.apk (17,973,600 bytes)
+  SHA-256 cb59b1eba1a9ff6090ecc311711ac30199b9e23ed4bae7ec414affd6eb1f9d80
+- Verified: spotlessCheck + release build success (rebuilt after
+  commit, versionName 16.Dev.(7b39a02)), aapt package
+  app.lawnchair.debug, no debuggable flag, apksigner cert digest
+  matches v10, SHA256SUMS all 11 versions OK, HTTP 200 (download
+  SHA match).
+- Not yet verified on device; awaiting user retest (6s widget hold
+  feel, menu display, widget/folder removal and undo, drag/resize
+  and folder creation unaffected).

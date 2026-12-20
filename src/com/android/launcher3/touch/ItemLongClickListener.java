@@ -49,6 +49,9 @@ import com.android.launcher3.widget.PendingItemDragHelper;
 import com.android.launcher3.widget.WidgetCell;
 import com.android.launcher3.widget.WidgetImageView;
 
+import app.lawnchair.LawnchairLauncher;
+import app.lawnchair.ui.popup.LawnchairShortcut;
+
 /**
  * Class to handle long-clicks on workspace items and start drag as a result.
  */
@@ -76,7 +79,18 @@ public class ItemLongClickListener {
         if (!(v.getTag() instanceof ItemInfo)) return false;
 
         launcher.setWaitingForResult(null);
-        beginDrag(v, launcher, (ItemInfo) v.getTag(), new DragOptions());
+        ItemInfo info = (ItemInfo) v.getTag();
+        beginDrag(v, launcher, info, new DragOptions());
+        // Nova-parity (nova-v11): holding a desktop widget still for about
+        // 6 seconds opens a popup menu (app info / remove / align), since
+        // the top delete drop target was removed in nova-v9.
+        if (v instanceof LauncherAppWidgetHostView
+                && info.container
+                        == com.android.launcher3.LauncherSettings.Favorites.CONTAINER_DESKTOP
+                && launcher instanceof LawnchairLauncher lawnchairLauncher
+                && launcher.isInState(NORMAL)) {
+            LawnchairShortcut.scheduleWidgetLongHoldMenu(lawnchairLauncher, v, info);
+        }
         return true;
     }
 
