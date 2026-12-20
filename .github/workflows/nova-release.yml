@@ -1,0 +1,85 @@
+name: Nova-parity release
+
+# Builds the Nova-parity fork APK on GitHub Actions and publishes it as a
+# GitHub Release. Runs manually (workflow_dispatch) or when this workflow
+# file itself changes on the nova-parity branch.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag"
+        required: true
+        default: "nova-v10"
+  push:
+    branches:
+      - nova-parity
+    paths:
+      - ".github/workflows/nova-release.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: nova-release
+  cancel-in-progress: false
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+      - uses: actions/setup-java@v6
+        with:
+          distribution: "zulu"
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Build release APK
+        run: ./gradlew assembleLawnWithQuickstepGithubRelease
+      - name: Prepare release asset
+        id: asset
+        env:
+          TAG: ${{ inputs.tag || 'nova-v10' }}
+        run: |
+          set -euo pipefail
+          APK="$(find build -name '*.apk' -path '*release*' | head -n 1)"
+          echo "Built APK: $APK"
+          test -n "$APK"
+          ASSET="Lawnchair-${TAG}.apk"
+          cp "$APK" "$ASSET"
+          sha256sum "$ASSET" | tee "${ASSET}.sha256"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "asset=$ASSET" >> "$GITHUB_OUTPUT"
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.asset.outputs.tag }}
+          ASSET: ${{ steps.asset.outputs.asset }}
+        run: |
+          set -euo pipefail
+          cat > release-notes.md <<'NOTES'
+          Unofficial Nova-parity fork of Lawnchair (16-dev), built from the `nova-parity` branch of this repository. Not affiliated with or endorsed by the Lawnchair project.
+
+          Highlights (nova-v1 to nova-v10, full list in NOVA-CHANGELOG.md):
+          - Subgrid (half-cell) positioning, complete free placement with gridless free mode
+          - Row/column alignment and equal-spacing snap with guide markers
+          - No workspace shrink while dragging; edge hover page change
+          - Local-only search (web search and bottom search bar removed)
+          - Release build without debug tooling (LeakCanary removed)
+          - Opaque white app drawer; no top delete/uninstall drop bar
+          - Widgets resize in half-cell steps, persisted
+
+          Licenses: original code remains under its original licenses — Apache License 2.0 (LICENSE.txt), some files GPL-3.0-or-later, calculator component MIT. Corresponding source is this repository at this tag.
+
+          Signing note: this APK is signed with the CI debug key and uses package `app.lawnchair.debug`. If you previously installed a locally built copy signed with a different key, uninstall it first (layout will be reset).
+          NOTES
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" "$ASSET" "${ASSET}.sha256" --clobber
+          else
+            gh release create "$TAG" "$ASSET" "${ASSET}.sha256" \
+              --title "Nova-parity $TAG" \
+              --notes-file release-notes.md \
+              --target "$GITHUB_SHA"
+          fi
