@@ -2153,10 +2153,44 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         return true;
     }
 
+    /**
+     * Nova-parity: resolve the folder drop target by visual proximity to the
+     * drag center instead of by nearest cell. Cell-based judgement missed
+     * free-placed (gridless) icons (visual position != stored cell) and, in
+     * grid mode, reorder pushed the target icon away before the cell-based
+     * folder radius was reached, so the target appeared to flee. Falls back
+     * to the legacy cell target when the caller already established a
+     * cell-based hit (e.g. pending-item drops passing distance 0).
+     */
+    private View resolveFolderTarget(CellLayout target, int[] targetCell, float distance,
+            View exclude) {
+        View visual = target.findFolderDropTarget(mDragViewVisualCenter[0],
+                mDragViewVisualCenter[1], exclude, target.getFolderDropRadius(), null);
+        if (visual != null) {
+            return visual;
+        }
+        if (distance <= target.getFolderCreationRadius(targetCell)) {
+            return target.getChildAt(targetCell[0], targetCell[1]);
+        }
+        return null;
+    }
+
+    /** True while a folder-eligible drag is close enough to a folder target
+     *  that reorder pushing must not move the target away (nova-v12). */
+    private boolean isFolderApproach(DragObject d, View child) {
+        if (!FolderInfo.willAcceptItemType(d.dragInfo.itemType)
+                || d.dragInfo.spanX != 1 || d.dragInfo.spanY != 1) {
+            return false;
+        }
+        return mDragTargetLayout.findFolderDropTarget(mDragViewVisualCenter[0],
+                mDragViewVisualCenter[1], child,
+                mDragTargetLayout.getFolderApproachRadius(), null) != null;
+    }
+
     boolean willCreateUserFolder(ItemInfo info, CellLayout target, int[] targetCell,
                                  float distance, boolean considerTimeout) {
-        if (distance > target.getFolderCreationRadius(targetCell)) return false;
-        View dropOverView = target.getChildAt(targetCell[0], targetCell[1]);
+        View dropOverView = resolveFolderTarget(target, targetCell, distance,
+                mDragInfo == null ? null : mDragInfo.cell);
         return willCreateUserFolder(info, dropOverView, considerTimeout);
     }
 
@@ -2187,10 +2221,9 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
 
     boolean willAddToExistingUserFolder(ItemInfo dragInfo, CellLayout target, int[] targetCell,
                                         float distance) {
-        if (distance > target.getFolderCreationRadius(targetCell)) return false;
-        View dropOverView = target.getChildAt(targetCell[0], targetCell[1]);
+        View dropOverView = resolveFolderTarget(target, targetCell, distance,
+                mDragInfo == null ? null : mDragInfo.cell);
         return willAddToExistingUserFolder(dragInfo, dropOverView);
-
     }
 
     boolean willAddToExistingUserFolder(ItemInfo dragInfo, View dropOverView) {
@@ -2213,8 +2246,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
 
     boolean createUserFolderIfNecessary(View newView, int container, CellLayout target,
             int[] targetCell, float distance, boolean external, DragObject d) {
-        if (distance > target.getFolderCreationRadius(targetCell)) return false;
-        View v = target.getChildAt(targetCell[0], targetCell[1]);
+        View v = resolveFolderTarget(target, targetCell, distance, newView);
 
         boolean hasntMoved = false;
         if (mDragInfo != null) {
@@ -2284,9 +2316,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
 
     boolean addToExistingFolderIfNecessary(View newView, CellLayout target, int[] targetCell,
             float distance, DragObject d, boolean external) {
-        if (distance > target.getFolderCreationRadius(targetCell)) return false;
-
-        View dropOverView = target.getChildAt(targetCell[0], targetCell[1]);
+        View dropOverView = resolveFolderTarget(target, targetCell, distance, newView);
         if (dropOverView == newView) return false;
         if (!mAddToExistingFolderOnDrop) return false;
         mAddToExistingFolderOnDrop = false;
@@ -3097,8 +3127,15 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                 nearestDropOccupied = false;
             }
 
-            manageReorderOnDragOver(d, targetCellDistance, nearestDropOccupied, minSpanX, minSpanY,
-                    reorderX, reorderY);
+            if (isFolderApproach(d, child)) {
+                // Nova-parity: do not let reorder push the folder target away
+                // while the dragged icon is approaching it (nova-v12).
+                mReorderAlarm.cancelAlarm();
+                mDragTargetLayout.revertTempState();
+            } else {
+                manageReorderOnDragOver(d, targetCellDistance, nearestDropOccupied, minSpanX,
+                        minSpanY, reorderX, reorderY);
+            }
 
             if (mDragMode == DRAG_MODE_CREATE_FOLDER || mDragMode == DRAG_MODE_ADD_TO_FOLDER ||
                     !nearestDropOccupied) {
@@ -3316,18 +3353,33 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
     }
 
     private void manageFolderFeedback(float distance, DragObject dragObject) {
-        if (distance > mDragTargetLayout.getFolderCreationRadius(mTargetCell)) {
-            if ((mDragMode == DRAG_MODE_ADD_TO_FOLDER
-                    || mDragMode == DRAG_MODE_CREATE_FOLDER)) {
+        // Nova-parity: judge by the target icon's visual center, not by the
+        // nearest cell. Free-placed icons are not at their stored cell, and
+        // in grid mode the cell-based radius let reorder push the target
+        // away first (the icon appeared to flee folder creation).
+        View child = mDragInfo == null ? null : mDragInfo.cell;
+        View target = FolderInfo.willAcceptItemType(dragObject.dragInfo.itemType)
+                ? mDragTargetLayout.findFolderDropTarget(mDragViewVisualCenter[0],
+                        mDragViewVisualCenter[1], child,
+                        mDragTargetLayout.getFolderDropRadius(), null)
+                : null;
+        if (target == null) {
+            if (mDragMode == DRAG_MODE_ADD_TO_FOLDER
+                    || mDragMode == DRAG_MODE_CREATE_FOLDER) {
                 setDragMode(DRAG_MODE_NONE);
             }
             return;
         }
 
-        mDragOverView = mDragTargetLayout.getChildAt(mTargetCell[0], mTargetCell[1]);
+        boolean sameTarget = target == mDragOverView;
+        mDragOverView = target;
         ItemInfo info = dragObject.dragInfo;
         boolean userFolderPending = willCreateUserFolder(info, mDragOverView, false);
-        if (mDragMode == DRAG_MODE_NONE && userFolderPending) {
+        if (userFolderPending && !(mDragMode == DRAG_MODE_CREATE_FOLDER && sameTarget)) {
+            if (mDragMode != DRAG_MODE_NONE) {
+                setDragMode(DRAG_MODE_NONE);
+                mDragOverView = target;
+            }
             if (Flags.msdlFeedback()) {
                 mMSDLPlayerWrapper.playToken(MSDLToken.DRAG_INDICATOR_DISCRETE);
             }
@@ -3342,7 +3394,15 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                 api.getIconDrawableArea().onTemporaryContainerChange(DISPLAY_FOLDER);
             }
 
-            mFolderCreateBg.animateToAccept(mDragTargetLayout, mTargetCell[0], mTargetCell[1]);
+            // Draw the background on the icon's visual position, which for a
+            // free-placed icon differs from its stored cell.
+            CellLayoutLayoutParams lp =
+                    (CellLayoutLayoutParams) mDragOverView.getLayoutParams();
+            int[] targetCell = new int[] {lp.getCellX(), lp.getCellY()};
+            float[] offset = new float[2];
+            mDragTargetLayout.getChildVisualOffsetFromCell(mDragOverView, targetCell, offset);
+            mFolderCreateBg.animateToAccept(mDragTargetLayout, targetCell[0], targetCell[1],
+                    offset[0], offset[1]);
             mDragTargetLayout.clearDragOutlines();
             setDragMode(DRAG_MODE_CREATE_FOLDER);
 
@@ -3354,7 +3414,11 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         }
 
         boolean willAddToFolder = willAddToExistingUserFolder(info, mDragOverView);
-        if (willAddToFolder && mDragMode == DRAG_MODE_NONE) {
+        if (willAddToFolder && !(mDragMode == DRAG_MODE_ADD_TO_FOLDER && sameTarget)) {
+            if (mDragMode != DRAG_MODE_NONE) {
+                setDragMode(DRAG_MODE_NONE);
+                mDragOverView = target;
+            }
             mDragOverFolderIcon = ((FolderIcon) mDragOverView);
             mDragOverFolderIcon.onDragEnter(info);
             if (mDragTargetLayout != null) {

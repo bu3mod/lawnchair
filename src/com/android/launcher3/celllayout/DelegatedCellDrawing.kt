@@ -22,6 +22,12 @@ abstract class DelegatedCellDrawing {
     @JvmField var mDelegateCellX = 0
     @JvmField var mDelegateCellY = 0
 
+    // Nova-parity: pixel offset from the delegate cell's top-left, so the
+    // folder-creation background can follow a free-placed (gridless) icon
+    // whose visual position differs from its stored cell.
+    @JvmField var mDelegateOffsetX = 0f
+    @JvmField var mDelegateOffsetY = 0f
+
     /** Draw under CellLayout */
     abstract fun drawUnderItem(canvas: Canvas)
 

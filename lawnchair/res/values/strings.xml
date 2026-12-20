@@ -639,6 +639,17 @@
     <string name="backup_restore_error">Failed to restore backup</string>
     <string name="invalid_backup_file">Invalid backup file</string>
     <string name="restore_nova_backup">Restore Nova backup</string>
+    <string name="layout_json_export">Export layout as JSON</string>
+    <string name="layout_json_export_description">Save screens, dock, folders and widget positions (including free placement) as a JSON file</string>
+    <string name="layout_json_export_success">Layout exported</string>
+    <string name="layout_json_export_error">Failed to export layout</string>
+    <string name="layout_json_import">Import layout from JSON</string>
+    <string name="layout_json_import_subtitle">Replace the current layout with a previously exported JSON file</string>
+    <string name="layout_json_import_title">Import layout?</string>
+    <string name="layout_json_import_description">The current home-screen layout will be replaced. Widgets are re-created from their provider and may need reconfiguration. The launcher will restart.</string>
+    <string name="layout_json_import_confirm">Import</string>
+    <string name="layout_json_import_success">Layout imported</string>
+    <string name="layout_json_import_error">Failed to import layout</string>
     <string name="invalid_nova_backup_file">Invalid Nova backup file</string>
     <string name="nova_grid_label">Grid</string>
     <string name="nova_grid_value">%1$d x %2$d</string>

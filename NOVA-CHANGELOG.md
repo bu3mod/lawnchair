@@ -236,3 +236,46 @@ Rules (user, 2026-12-19):
 - Not yet verified on device; awaiting user retest (6s widget hold
   feel, menu display, widget/folder removal and undo, drag/resize
   and folder creation unaffected).
+
+## nova-v12-folder-drop-json-export (2026-12-20, commits 377f8a1, 001559a, ca4f175)
+- Fix: folder creation target fled during drag (user video). Root cause:
+  folder judgement was cell-based (nearest cell + distance to that cell's
+  center). Free-placed icons are not at their stored cell, so the radius
+  was missed; in grid mode reorder pushed the target away before the
+  cell-based folder radius was reached. Judgement now uses the target
+  icon's visual center (drop radius 0.72x icon size), reorder pushing is
+  suppressed while a folder-eligible item approaches a folder target
+  (1.05x icon size, below cell pitch so neighbouring-cell drops still
+  reorder), and the folder-creation background is drawn at the icon's
+  visual position. Widgets are never folder targets; dock unchanged.
+- Layout JSON export/import (Settings > Backup and restore): export
+  screens/dock/folders (recursive)/widgets with cell, subgrid half-cell
+  offset/span, freeX/freeY, normX/normY, intent/component/package,
+  widget provider, grid size and free-placement/subgrid settings as
+  pretty-printed versioned JSON (schema lawnchair-nova-layout v1) via
+  SAF. Import replaces the layout through the staged restored.db +
+  RestoreDbTask path (same as Nova backup import) and restarts the
+  launcher; widget ids are device-local, widgets are re-created from
+  their provider and may need reconfiguration.
+- Fixed signing key in repo: keystore/nova-debug.keystore.b64 is the
+  standard Android debug key that signed nova-v1..v11 (cert SHA-256
+  b96db883...afb1bf4), base64 text so it travels through text-only
+  pushes; Gradle decodes it at build time when no keystore.properties
+  exists, so local and CI builds share one signature and
+  overwrite-install over each other with no workflow change. The key
+  is public by design: anyone can sign same-package APKs with it.
+  Note: GitHub CI builds up to nova-v11 used ephemeral keys, so moving
+  from those to v12+ needs one uninstall; use Create backup in the
+  old build first, then Restore backup in v12 (backup zips the whole
+  launcher.db, so norm/subgrid positions are preserved exactly).
+- APK: Lawnchair-nova-v12-folder-drop-json-export.apk (17,982,052 bytes)
+  SHA-256 48f886b98cfa0ad323036279cd532c5c5391e09e62e38f82b6b8c10488a482fc
+- Verified: spotlessCheck + release build success (rebuilt after
+  commit, versionName 16.Dev.(ca4f175)), aapt package
+  app.lawnchair.debug, apksigner cert SHA-256 b96db883...afb1bf4
+  (same as v11), decoded keystore hash matches the original debug
+  keystore, SHA256SUMS all 12 versions OK on yuta and VM, HTTP 200,
+  threshold/JSON-schema harness.
+- Not yet verified on device; awaiting user retest (folder creation
+  slow/fast, onto folder, free mode on/off; JSON export/import;
+  backup migration from GitHub v11).

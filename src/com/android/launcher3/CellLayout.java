@@ -579,7 +579,8 @@ public class CellLayout extends ViewGroup {
             canvas.save();
             if (cellDrawing.mDelegateCellX >= 0 && cellDrawing.mDelegateCellY >= 0) {
                 cellToPoint(cellDrawing.mDelegateCellX, cellDrawing.mDelegateCellY, mTempLocation);
-                canvas.translate(mTempLocation[0], mTempLocation[1]);
+                canvas.translate(mTempLocation[0] + cellDrawing.mDelegateOffsetX,
+                        mTempLocation[1] + cellDrawing.mDelegateOffsetY);
             }
             cellDrawing.drawUnderItem(canvas);
             canvas.restore();
@@ -753,7 +754,8 @@ public class CellLayout extends ViewGroup {
             canvas.save();
             if (bg.mDelegateCellX >= 0 && bg.mDelegateCellY >= 0) {
                 cellToPoint(bg.mDelegateCellX, bg.mDelegateCellY, mTempLocation);
-                canvas.translate(mTempLocation[0], mTempLocation[1]);
+                canvas.translate(mTempLocation[0] + bg.mDelegateOffsetX,
+                        mTempLocation[1] + bg.mDelegateOffsetY);
             }
             bg.drawOverItem(canvas);
             canvas.restore();
@@ -1034,6 +1036,96 @@ public class CellLayout extends ViewGroup {
         float iconVisibleRadius = ICON_VISIBLE_AREA_FACTOR * grid.iconSizePx / 2;
         // Halfway between reorder radius and icon.
         return (getReorderRadius(targetCell, 1, 1) + iconVisibleRadius) / 2;
+    }
+
+    /**
+     * Nova-parity: radius (px) from a folder target icon's <em>visual</em> center
+     * within which a drop creates/adds to a folder. Folder judgement used to be
+     * cell-based (nearest cell + distance to that cell's center), which misses
+     * free-placed (gridless) icons whose visual position differs from their
+     * stored cell, and let reorder push the target away before the folder
+     * radius was reached in grid mode. Visual-center judgement fixes both.
+     */
+    public float getFolderDropRadius() {
+        return mActivity.getDeviceProfile().iconSizePx * 0.72f;
+    }
+
+    /**
+     * Nova-parity: while a folder-eligible item is dragged within this radius
+     * of a folder target's visual center, reorder pushing is suppressed so the
+     * target does not flee before folder judgement can trigger. Larger than
+     * {@link #getFolderDropRadius()} but smaller than a typical cell pitch, so
+     * dropping into the neighbouring cell still reorders as before.
+     */
+    public float getFolderApproachRadius() {
+        return mActivity.getDeviceProfile().iconSizePx * 1.05f;
+    }
+
+    /** Visual (icon) center of {@code child} in this layout's coordinates. */
+    public void getChildVisualCenter(View child, float[] outCenter) {
+        Rect bounds = new Rect();
+        if (child instanceof DraggableView draggable
+                && draggable.getViewType() == DRAGGABLE_ICON) {
+            draggable.getWorkspaceVisualDragBounds(bounds);
+        } else {
+            bounds.set(0, 0, child.getWidth(), child.getHeight());
+        }
+        outCenter[0] = mShortcutsAndWidgets.getLeft() + child.getLeft()
+                + child.getTranslationX() + bounds.centerX();
+        outCenter[1] = mShortcutsAndWidgets.getTop() + child.getTop()
+                + child.getTranslationY() + bounds.centerY();
+    }
+
+    /**
+     * Nova-parity: nearest folder-eligible child (app/shortcut icon or folder,
+     * 1x1) whose visual center is within {@code radius} of ({@code x}, {@code y}),
+     * or null. {@code exclude} (the dragged view) is skipped, so widgets and
+     * other non-icon children are never folder targets.
+     */
+    public View findFolderDropTarget(float x, float y, View exclude, float radius,
+            float[] outDistance) {
+        View best = null;
+        float bestDistance = radius;
+        float[] center = new float[2];
+        int count = mShortcutsAndWidgets.getChildCount();
+        for (int i = 0; i < count; i++) {
+            View child = mShortcutsAndWidgets.getChildAt(i);
+            if (child == exclude || child.getVisibility() == GONE) {
+                continue;
+            }
+            if (!(child instanceof DraggableView draggable)
+                    || draggable.getViewType() != DRAGGABLE_ICON) {
+                continue;
+            }
+            if (!(child.getTag() instanceof ItemInfo info)
+                    || info.spanX != 1 || info.spanY != 1) {
+                continue;
+            }
+            getChildVisualCenter(child, center);
+            float distance = (float) Math.hypot(x - center[0], y - center[1]);
+            if (distance <= bestDistance) {
+                best = child;
+                bestDistance = distance;
+            }
+        }
+        if (outDistance != null) {
+            outDistance[0] = best == null ? Float.MAX_VALUE : bestDistance;
+        }
+        return best;
+    }
+
+    /**
+     * Nova-parity: pixel offset from {@code cell}'s top-left to {@code child}'s
+     * visual top-left, for drawing the folder-creation background on a
+     * free-placed icon.
+     */
+    public void getChildVisualOffsetFromCell(View child, int[] cell, float[] outOffset) {
+        int[] cellPoint = new int[2];
+        cellToPoint(cell[0], cell[1], cellPoint);
+        outOffset[0] = mShortcutsAndWidgets.getLeft() + child.getLeft()
+                + child.getTranslationX() - cellPoint[0];
+        outOffset[1] = mShortcutsAndWidgets.getTop() + child.getTop()
+                + child.getTranslationY() - cellPoint[1];
     }
 
     /**

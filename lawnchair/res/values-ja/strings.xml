@@ -27,4 +27,15 @@
     <string name="free_align_column">列に揃える</string>
     <string name="free_distribute_row">この行を等間隔</string>
     <string name="free_distribute_column">この列を等間隔</string>
+    <string name="layout_json_export">配置をJSONでエクスポート</string>
+    <string name="layout_json_export_description">画面・ドック・フォルダ・ウィジェット位置（自由配置含む）をJSONファイルに保存</string>
+    <string name="layout_json_export_success">配置をエクスポートしました</string>
+    <string name="layout_json_export_error">配置のエクスポートに失敗しました</string>
+    <string name="layout_json_import">配置をJSONからインポート</string>
+    <string name="layout_json_import_subtitle">エクスポートしたJSONで現在の配置を置き換えます</string>
+    <string name="layout_json_import_title">配置をインポートしますか？</string>
+    <string name="layout_json_import_description">現在のホーム画面の配置が置き換わります。ウィジェットはプロバイダから再作成され、再設定が必要な場合があります。ランチャーは再起動します。</string>
+    <string name="layout_json_import_confirm">インポート</string>
+    <string name="layout_json_import_success">配置をインポートしました</string>
+    <string name="layout_json_import_error">配置のインポートに失敗しました</string>
 </resources>

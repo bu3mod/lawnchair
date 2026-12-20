@@ -417,6 +417,11 @@ public class PreviewBackground extends DelegatedCellDrawing {
     }
 
     private void delegateDrawing(CellLayout delegate, int cellX, int cellY) {
+        delegateDrawing(delegate, cellX, cellY, 0f, 0f);
+    }
+
+    private void delegateDrawing(CellLayout delegate, int cellX, int cellY,
+            float offsetX, float offsetY) {
         if (mDrawingDelegate != delegate) {
             delegate.addDelegatedCellDrawing(this);
         }
@@ -424,6 +429,8 @@ public class PreviewBackground extends DelegatedCellDrawing {
         mDrawingDelegate = delegate;
         mDelegateCellX = cellX;
         mDelegateCellY = cellY;
+        mDelegateOffsetX = offsetX;
+        mDelegateOffsetY = offsetY;
 
         invalidate();
     }
@@ -492,6 +499,13 @@ public class PreviewBackground extends DelegatedCellDrawing {
 
     public void animateToAccept(CellLayout cl, int cellX, int cellY) {
         delegateDrawing(cl, cellX, cellY);
+        animateScale(/* isAccepting= */ true, mIsHovered);
+    }
+
+    /** Nova-parity: like {@link #animateToAccept} but offset to a free-placed icon. */
+    public void animateToAccept(CellLayout cl, int cellX, int cellY,
+            float offsetX, float offsetY) {
+        delegateDrawing(cl, cellX, cellY, offsetX, offsetY);
         animateScale(/* isAccepting= */ true, mIsHovered);
     }
 

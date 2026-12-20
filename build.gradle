@@ -216,7 +216,26 @@ android {
             storePassword keystoreProperties['storePassword']
         }
     } catch (Exception ignored) {
-        releaseSigning = signingConfigs.debug
+        // Nova-parity: fixed in-repo debug key (base64 text so it can travel
+        // through text-only pushes) so local and CI builds share one
+        // signature and overwrite-install over each other. This is the
+        // standard Android debug key that signed nova-v1..v11; it is public
+        // by design (anyone can sign same-package APKs with it).
+        def novaKeyB64 = rootProject.file("keystore/nova-debug.keystore.b64")
+        if (novaKeyB64.exists()) {
+            def novaKeyFile = new File(layout.buildDirectory.get().asFile,
+                    "nova-signing/nova-debug.keystore")
+            novaKeyFile.parentFile.mkdirs()
+            novaKeyFile.bytes = java.util.Base64.mimeDecoder.decode(novaKeyB64.text)
+            releaseSigning = signingConfigs.create("novaDebug") {
+                keyAlias "androiddebugkey"
+                keyPassword "android"
+                storeFile novaKeyFile
+                storePassword "android"
+            }
+        } else {
+            releaseSigning = signingConfigs.debug
+        }
     }
 
     buildTypes {
