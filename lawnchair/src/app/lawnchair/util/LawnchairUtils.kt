@@ -31,6 +31,7 @@ import android.content.res.Resources
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.drawable.BitmapDrawable
@@ -159,12 +160,8 @@ fun supportsRoundedCornersOnWindows(context: Context): Boolean {
 }
 
 fun overrideAllAppsTextColor(textView: TextView) {
-    val context = textView.context
-    val luminance = getAllAppsBaseColor(context, ColorTokens.AllAppsScrimColor.resolveColor(context)).luminance
-    val opacity = PreferenceManager.getInstance(context).drawerOpacity.get()
-    if (luminance > 0.5f || opacity <= 0.3f) {
-        textView.setTextColor(Themes.getAttrColor(context, R.attr.allAppsAlternateTextColor))
-    }
+    // Nova-parity v9: drawer background is opaque white in both themes.
+    textView.setTextColor(0xDE000000.toInt())
 }
 
 @Suppress("UNCHECKED_CAST")
@@ -253,21 +250,8 @@ fun getFolderAnimDurationDelta(context: Context): Int {
     return prefs2.folderAnimationSpeed.firstCached(prefs2).durationDelta
 }
 
-/** Apply Lawnchair custom allapps colour to the provided colour */
-private fun getAllAppsBaseColor(context: Context, defaultColor: Int): Int {
-    val prefs2 = PreferenceManager2.getInstance(context)
-    val colorOptions: ColorOption = prefs2.appDrawerBackgroundColor.firstCached()
-    val color = colorOptions.colorPreferenceEntry.lightColor.invoke(context)
-    val baseColor = if (color != 0) color else defaultColor
-    return ColorUtils.setAlphaComponent(baseColor, 255)
-}
-
-/** Apply Lawnchair custom allapps opacity and colour to the provided colour */
-fun getAllAppsBackgroundColor(context: Context, defaultColor: Int): Int {
-    val prefs = PreferenceManager.getInstance(context)
-    val userOpacity = prefs.drawerOpacity.get()
-    return ColorUtils.setAlphaComponent(getAllAppsBaseColor(context, defaultColor), (userOpacity * 255).roundToInt())
-}
+/** Nova-parity v9: drawer background is always opaque white, ignoring opacity/colour prefs. */
+fun getAllAppsBackgroundColor(context: Context, defaultColor: Int): Int = Color.WHITE
 
 fun Context.checkPackagePermission(packageName: String, permissionName: String): Boolean {
     try {

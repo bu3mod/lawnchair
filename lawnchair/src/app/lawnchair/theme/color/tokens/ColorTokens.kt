@@ -91,24 +91,22 @@ object ColorTokens {
 
     @JvmField val TextColorSecondary = DayNightColorToken(StaticColorToken(0xde000000), Neutral2_200)
 
-    @JvmField val AllAppsHeaderProtectionColor = DayNightColorToken(SurfaceContainerHighest, SurfaceContainerLow)
+    // Nova-parity v9: drawer is opaque white in both themes (One UI ghosting fix).
+    @JvmField val AllAppsHeaderProtectionColor = StaticColorToken(0xffffffff)
 
-    @JvmField val AllAppsScrimColor = StaticColorToken(0x404040).setAlpha(.40f)
+    @JvmField val AllAppsScrimColor = StaticColorToken(0xffffffff)
 
-    @JvmField val AllAppsTabBackground = DayNightColorToken(Neutral1_100, Neutral1_800.setLStar(22.0))
+    @JvmField val AllAppsTabBackground = DayNightColorToken(Neutral1_100, Neutral1_100)
 
     @JvmField val AllAppsTabBackgroundSelected = DayNightColorToken(Accent1_600, Accent1_200)
 
-    @JvmField val FocusHighlight = DayNightColorToken(Neutral1_0, Neutral1_700)
+    @JvmField val FocusHighlight = DayNightColorToken(Neutral1_100, Neutral1_100)
 
-    @JvmField val FocusHighlightBlur = DayNightColorToken(
-        Neutral1_0.setAlpha(0.32f),
-        Accent1_100.setAlpha(0.15f),
-    )
+    @JvmField val FocusHighlightBlur = FocusHighlight
 
-    @JvmField val GroupHighlight = Surface
+    @JvmField val GroupHighlight = DayNightColorToken(SurfaceLight, Neutral1_500.setLStar(95.0))
 
-    @JvmField val GroupHighlightBlur = Surface.setAlpha(0.54f)
+    @JvmField val GroupHighlightBlur = GroupHighlight
 
     @JvmField val OverviewScrimColor = DayNightColorToken(Neutral2_100.setLStar(87.0), Neutral1_800)
 
@@ -131,9 +129,9 @@ object ColorTokens {
             if (translucent) setAlpha(translucentIntensity) else this
         }
 
-    @JvmField val SearchboxHighlight = DayNightColorToken(Neutral2_600.setLStar(98.0), Neutral1_800)
+    @JvmField val SearchboxHighlight = DayNightColorToken(Neutral2_600.setLStar(95.0), Neutral2_600.setLStar(95.0))
 
-    @JvmField val SearchboxHighlightBlur = SearchboxHighlight.setAlpha(.54f)
+    @JvmField val SearchboxHighlightBlur = SearchboxHighlight
 
     @JvmField val DotColor = Accent3_200
 

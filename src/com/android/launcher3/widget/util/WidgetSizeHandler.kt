@@ -43,8 +43,8 @@ open class WidgetSizeHandler @Inject constructor(@ApplicationContext private val
     open fun updateSizeRangesAsync(
         widgetId: Int,
         info: AppWidgetProviderInfo,
-        spanX: Int,
-        spanY: Int,
+        spanX: Float,
+        spanY: Float,
     ) {
         Executors.UI_HELPER_EXECUTOR.execute {
             try {

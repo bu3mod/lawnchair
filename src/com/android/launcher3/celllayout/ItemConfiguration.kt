@@ -54,8 +54,9 @@ class ItemConfiguration : CellAndSpan() {
         views
             .mapNotNull { v -> map[v] }
             .forEachIndexed { i, c ->
-                if (i == 0) outRect.set(c.cellX, c.cellY, c.cellX + c.spanX, c.cellY + c.spanY)
-                else outRect.union(c.cellX, c.cellY, c.cellX + c.spanX, c.cellY + c.spanY)
+                // Include the cell a half-shifted (subgrid) item straddles.
+                if (i == 0) outRect.set(c.cellX, c.cellY, c.cellX + c.spanX + c.subCellX, c.cellY + c.spanY + c.subCellY)
+                else outRect.union(c.cellX, c.cellY, c.cellX + c.spanX + c.subCellX, c.cellY + c.spanY + c.subCellY)
             }
     }
 }

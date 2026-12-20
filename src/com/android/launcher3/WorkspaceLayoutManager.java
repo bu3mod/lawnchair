@@ -144,6 +144,22 @@ public interface WorkspaceLayoutManager {
             lp.cellHSpan = spanX;
             lp.cellVSpan = spanY;
         }
+        // Subgrid half-cell offset comes from the item info (desktop only).
+        ItemInfo tagInfo = child.getTag() instanceof ItemInfo ? (ItemInfo) child.getTag() : null;
+        boolean desktop = container == LauncherSettings.Favorites.CONTAINER_DESKTOP;
+        lp.setSubCellX(desktop && tagInfo != null ? tagInfo.subCellX : 0);
+        lp.setSubCellY(desktop && tagInfo != null ? tagInfo.subCellY : 0);
+        lp.setSubSpanX(desktop && tagInfo != null ? tagInfo.subSpanX : 0);
+        lp.setSubSpanY(desktop && tagInfo != null ? tagInfo.subSpanY : 0);
+        lp.setNormX(desktop && tagInfo != null ? tagInfo.normX : -1f);
+        lp.setNormY(desktop && tagInfo != null ? tagInfo.normY : -1f);
+        lp.setTmpSubCellX(lp.getSubCellX());
+        lp.setTmpSubCellY(lp.getSubCellY());
+        // Keep the temp coords in sync too: a newly added child (e.g. a folder
+        // icon created mid-drag) must not render at tmp cell (0, 0) if the
+        // layout is still in useTmpCoords mode from a reorder preview.
+        lp.setTmpCellX(x);
+        lp.setTmpCellY(y);
 
         if (spanX < 0 && spanY < 0) {
             lp.isLockedToGrid = false;

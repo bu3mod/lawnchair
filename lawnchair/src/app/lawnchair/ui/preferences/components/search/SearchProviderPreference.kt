@@ -149,7 +149,6 @@ fun GenericSearchProviderPreference(
             SearchProviderId.APPS -> it.searchResultApps
             SearchProviderId.HISTORY -> it.searchResulRecentSuggestion
             SearchProviderId.SETTINGS -> it.searchResultSettingsEntry
-            SearchProviderId.WEB -> it.searchResultStartPageSuggestion
             else -> return
         }
     }.getAdapter()
@@ -166,7 +165,6 @@ fun GenericSearchProviderPreference(
                         SearchProviderId.APPS -> R.string.max_apps_result_count_title
                         SearchProviderId.HISTORY -> R.string.max_recent_result_count_title
                         SearchProviderId.SETTINGS -> R.string.max_settings_entry_result_count_title
-                        SearchProviderId.WEB -> R.string.max_suggestion_result_count_title
                         else -> return@PreferenceGroup
                     },
                 ),
@@ -175,7 +173,6 @@ fun GenericSearchProviderPreference(
                         SearchProviderId.APPS -> it.maxAppSearchResultCount
                         SearchProviderId.HISTORY -> it.maxRecentResultCount
                         SearchProviderId.SETTINGS -> it.maxSettingsEntryResultCount
-                        SearchProviderId.WEB -> it.maxWebSuggestionResultCount
                         else -> return@PreferenceGroup
                     }.getAdapter()
                 },
@@ -189,22 +186,6 @@ fun GenericSearchProviderPreference(
                         adapter = prefs2.enableFuzzySearch.getAdapter(),
                         label = stringResource(id = R.string.fuzzy_search_title),
                         description = stringResource(id = R.string.fuzzy_search_desc),
-                    )
-                }
-
-                SearchProviderId.WEB -> {
-                    SliderPreference(
-                        label = stringResource(id = R.string.max_web_suggestion_delay),
-                        adapter = prefs2.maxWebSuggestionDelay.getAdapter(),
-                        step = 500,
-                        valueRange = 500..5000,
-                        showUnit = "ms",
-                    )
-                    WebSearchProvider(
-                        adapter = prefs2.webSuggestionProvider.getAdapter(),
-                        nameAdapter = prefs2.webSuggestionProviderName.getAdapter(),
-                        urlAdapter = prefs2.webSuggestionProviderUrl.getAdapter(),
-                        suggestionsUrlAdapter = prefs2.webSuggestionProviderSuggestionsUrl.getAdapter(),
                     )
                 }
 

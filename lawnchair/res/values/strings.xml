@@ -801,6 +801,16 @@
 
     <string name="force_rounded_widgets">Rounded corners</string>
     <string name="allow_widget_overlap">Allow overlap</string>
+    <string name="subgrid_positioning_label">Subgrid positioning</string>
+    <string name="subgrid_positioning_description">Place icons, folders and widgets between grid cells at half-cell positions</string>
+    <string name="free_placement_label">Free placement</string>
+    <string name="free_placement_description">Gridless: drag icons, folders and widgets to any position. Snapping only to other items and screen edges; grid settings are disabled while this is on</string>
+    <string name="grid_disabled_free_label">Grid settings disabled</string>
+    <string name="grid_disabled_free_description">Free placement is on, so there is no grid. Turn it off to change grid size or subgrid positioning</string>
+    <string name="free_align_row">Align to row</string>
+    <string name="free_align_column">Align to column</string>
+    <string name="free_distribute_row">Equal spacing in row</string>
+    <string name="free_distribute_column">Equal spacing in column</string>
 
     <string name="force_widget_resize_label">Enforce widget resizing</string>
     <string name="force_widget_resize_description">Allow resizing of widgets that are constrained to a specific size</string>

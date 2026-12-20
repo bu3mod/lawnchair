@@ -1,3 +1,13 @@
+## Unofficial fork — Nova-parity modifications
+
+This is an unofficial fork of [Lawnchair](https://github.com/LawnchairLauncher/lawnchair) (16-dev), modified to add Nova Launcher–style customization. It is not affiliated with or endorsed by the Lawnchair project. All modifications are listed in [NOVA-CHANGELOG.md](NOVA-CHANGELOG.md) and tagged `nova-v1` … `nova-v10`. The original code remains under its original licenses: Apache License 2.0 (see LICENSE.txt), with some files under GPL-3.0-or-later and one component under MIT, as noted in each file.
+
+## 非公式フォーク — Nova化改造版
+
+これは [Lawnchair](https://github.com/LawnchairLauncher/lawnchair)（16-dev）の非公式フォークで、Nova Launcher風カスタマイズを追加したものです。Lawnchair公式とは無関係で、公式の承認も受けていません。変更内容は [NOVA-CHANGELOG.md](NOVA-CHANGELOG.md) に全て記録し、`nova-v1`〜`nova-v10` のタグを付けています。元のコードのライセンスは元のままです（Apache License 2.0、一部ファイルはGPL-3.0-or-later、計算機コンポーネントはMIT。各ファイルのヘッダ参照）。
+
+---
+
 # Lawnchair 16
 
 [![Build debug APK](https://github.com/LawnchairLauncher/lawnchair/actions/workflows/ci.yml/badge.svg)](https://github.com/LawnchairLauncher/lawnchair/actions/workflows/ci.yml)

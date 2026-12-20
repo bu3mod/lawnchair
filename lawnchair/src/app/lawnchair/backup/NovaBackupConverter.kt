@@ -355,8 +355,23 @@ class NovaBackupConverter(
                     null
                 }
                 val intent = importedDeepShortcut?.toLauncherIntentUri() ?: rawIntent
-                val cellX = cursor.getDouble(cursor.getColumnIndexOrThrow(NOVA_COL_CELL_X)).toInt()
-                val cellY = cursor.getDouble(cursor.getColumnIndexOrThrow(NOVA_COL_CELL_Y)).toInt()
+                // Nova stores subgrid/free positions as fractional cell
+                // coordinates (e.g. 1.5); desktop items keep the exact
+                // fraction, converted to a normalized gridless position
+                // with the grid counts in effect.
+                val rawCellX = cursor.getDouble(cursor.getColumnIndexOrThrow(NOVA_COL_CELL_X))
+                val rawCellY = cursor.getDouble(cursor.getColumnIndexOrThrow(NOVA_COL_CELL_Y))
+                val cellX = kotlin.math.floor(rawCellX).toInt()
+                val cellY = kotlin.math.floor(rawCellY).toInt()
+                val hasFraction = isDesktop &&
+                    (rawCellX - cellX > 0.001 || rawCellY - cellY > 0.001)
+                val subCellX = 0
+                val subCellY = 0
+                val prefs = PreferenceManager.getInstance(context)
+                val gridCols = prefs.workspaceColumns.get().coerceAtLeast(1)
+                val gridRows = prefs.workspaceRows.get().coerceAtLeast(1)
+                val normX = if (hasFraction) rawCellX / gridCols else -1.0
+                val normY = if (hasFraction) rawCellY / gridRows else -1.0
                 val screen = if (isHotseat) cellX else cursor.getInt(cursor.getColumnIndexOrThrow(NOVA_COL_SCREEN))
                 val spanX = cursor.getDouble(cursor.getColumnIndexOrThrow(NOVA_COL_SPAN_X)).toInt().coerceAtLeast(1)
                 val spanY = cursor.getDouble(cursor.getColumnIndexOrThrow(NOVA_COL_SPAN_Y)).toInt().coerceAtLeast(1)
@@ -371,10 +386,11 @@ class NovaBackupConverter(
                 db.execSQL(
                     """INSERT INTO favorites (
                         _id, title, intent, container, screen, cellX, cellY,
+                        subCellX, subCellY, normX, normY,
                         spanX, spanY, itemType, appWidgetId, icon,
                         appWidgetProvider, modified, restored, profileId,
                         rank, options, appWidgetSource
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, -1, ?, ?, ?, 0, ?, ?, 0, -1)""",
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, -1, ?, ?, ?, 0, ?, ?, 0, -1)""",
                     arrayOf(
                         novaId,
                         title,
@@ -383,6 +399,10 @@ class NovaBackupConverter(
                         screen,
                         cellX,
                         if (isHotseat) 0 else cellY,
+                        subCellX,
+                        subCellY,
+                        normX,
+                        normY,
                         spanX,
                         spanY,
                         itemType,

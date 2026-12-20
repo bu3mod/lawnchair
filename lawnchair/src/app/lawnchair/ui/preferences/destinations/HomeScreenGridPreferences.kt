@@ -35,9 +35,11 @@ import app.lawnchair.DeviceProfileOverrides
 import app.lawnchair.preferences.asPreferenceAdapter
 import app.lawnchair.preferences.getAdapter
 import app.lawnchair.preferences.preferenceManager
+import app.lawnchair.preferences2.preferenceManager2
 import app.lawnchair.ui.preferences.LocalIsExpandedScreen
 import app.lawnchair.ui.preferences.LocalNavController
 import app.lawnchair.ui.preferences.components.GridOverridesPreview
+import app.lawnchair.ui.preferences.components.controls.ClickablePreference
 import app.lawnchair.ui.preferences.components.controls.SliderPreference
 import app.lawnchair.ui.preferences.components.layout.PreferenceGroup
 import app.lawnchair.ui.preferences.components.layout.PreferenceLayout
@@ -51,6 +53,24 @@ fun HomeScreenGridPreferences(
 ) {
     val isExpandedScreen = LocalIsExpandedScreen.current
     val isPortrait = LocalConfiguration.current.orientation == Configuration.ORIENTATION_PORTRAIT
+    // Gridless free mode: grid size does not exist while free placement is on.
+    if (preferenceManager2().freePlacement.getAdapter().state.value) {
+        PreferenceLayout(
+            label = stringResource(id = R.string.home_screen_grid),
+            modifier = modifier,
+            isExpandedScreen = true,
+            scrollState = null,
+        ) {
+            PreferenceGroup(heading = stringResource(id = R.string.layout)) {
+                ClickablePreference(
+                    label = stringResource(id = R.string.grid_disabled_free_label),
+                    subtitle = stringResource(id = R.string.grid_disabled_free_description),
+                    onClick = {},
+                )
+            }
+        }
+        return
+    }
     PreferenceLayout(
         label = stringResource(id = R.string.home_screen_grid),
         modifier = modifier,

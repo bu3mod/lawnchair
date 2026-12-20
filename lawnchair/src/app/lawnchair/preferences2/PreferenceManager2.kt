@@ -42,7 +42,6 @@ import app.lawnchair.predictions.PredictionMode
 import app.lawnchair.preferences.PreferenceManager as LawnchairPreferenceManager
 import app.lawnchair.qsb.providers.QsbSearchProvider
 import app.lawnchair.search.algorithms.LawnchairSearchAlgorithm
-import app.lawnchair.search.algorithms.engine.provider.web.WebSearchProvider
 import app.lawnchair.smartspace.model.SmartspaceCalendar
 import app.lawnchair.smartspace.model.SmartspaceMode
 import app.lawnchair.smartspace.model.SmartspaceTimeFormat
@@ -351,6 +350,19 @@ class PreferenceManager2 @Inject constructor(
         onSet = { reloadHelper.reloadGrid() },
     )
 
+    val subgridPositioning = preference(
+        key = booleanPreferencesKey(name = "subgrid_positioning"),
+        defaultValue = context.resources.getBoolean(R.bool.config_default_subgrid_positioning),
+    )
+
+    val freePlacement = preference(
+        key = booleanPreferencesKey(name = "free_placement"),
+        defaultValue = context.resources.getBoolean(R.bool.config_default_free_placement),
+        // Reload so ON converts grid items to normalized positions in the
+        // loader and OFF returns to grid/subgrid display rules.
+        onSet = { reloadHelper.reloadGrid() },
+    )
+
     val allowWidgetOverlap = preference(
         key = booleanPreferencesKey(name = "allow_widget_overlap"),
         defaultValue = context.resources.getBoolean(R.bool.config_default_allow_widget_overlap),
@@ -636,40 +648,9 @@ class PreferenceManager2 @Inject constructor(
         onSet = { reloadHelper.recreate() },
     )
 
-    val webSuggestionProvider = preference(
-        key = stringPreferencesKey(name = "web_suggestion_provider"),
-        defaultValue = WebSearchProvider.fromString(
-            getRemoteDefault("web_suggestion_provider")
-                ?: context.resources.getString(R.string.config_default_web_suggestion_provider),
-        ),
-        parse = { WebSearchProvider.fromString(it) },
-        save = { it.toString() },
-        onSet = { reloadHelper.recreate() },
-    )
-
-    val webSuggestionProviderUrl = preference(
-        key = stringPreferencesKey(name = "web_suggestion_provider_url"),
-        defaultValue = "",
-    )
-
-    val webSuggestionProviderSuggestionsUrl = preference(
-        key = stringPreferencesKey(name = "web_suggestions_provider_suggestions_url"),
-        defaultValue = "",
-    )
-
-    val webSuggestionProviderName = preference(
-        key = stringPreferencesKey(name = "web_suggestion_provider_name"),
-        defaultValue = context.resources.getString(R.string.custom),
-    )
-
     val maxAppSearchResultCount = preference(
         key = intPreferencesKey(name = "max_search_result_count"),
         defaultValue = resourceProvider.getInt(R.dimen.config_default_search_max_result_count),
-    )
-
-    val maxWebSuggestionResultCount = preference(
-        key = intPreferencesKey(name = "max_suggestion_result_count"),
-        defaultValue = resourceProvider.getInt(R.dimen.config_default_suggestion_max_result_count),
     )
 
     val maxFileResultCount = preference(
@@ -680,11 +661,6 @@ class PreferenceManager2 @Inject constructor(
     val maxPeopleResultCount = preference(
         key = intPreferencesKey(name = "max_people_result_count"),
         defaultValue = resourceProvider.getInt(R.dimen.config_default_people_max_result_count),
-    )
-
-    val maxWebSuggestionDelay = preference(
-        key = intPreferencesKey(name = "max_web_suggestion_delay"),
-        defaultValue = resourceProvider.getInt(R.dimen.config_default_max_web_suggestion_delay),
     )
 
     val maxSettingsEntryResultCount = preference(

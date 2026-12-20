@@ -74,7 +74,7 @@ public class DatabaseHelper extends NoLocaleSQLiteHelper implements
      * Represents the schema of the database. Changes in scheme need not be backwards compatible.
      * When increasing the scheme version, ensure that downgrade_schema.json is updated
      */
-    public static final int SCHEMA_VERSION = 32;
+    public static final int SCHEMA_VERSION = 36;
     private static final String TAG = "DatabaseHelper";
     private static final boolean LOGD = false;
 
@@ -275,8 +275,58 @@ public class DatabaseHelper extends NoLocaleSQLiteHelper implements
             case 31: {
                 LauncherDbUtils.migrateLegacyShortcuts(mContext, db);
             }
-            // Fall through
             case 32: {
+                // Subgrid positioning: half-cell offsets. Existing rows default to 0,
+                // so whole-cell layouts are preserved exactly.
+                if (!addIntegerColumn(db, Favorites.SUBCELLX, 0)
+                        || !addIntegerColumn(db, Favorites.SUBCELLY, 0)) {
+                    // Old version remains, which means we wipe old data
+                    break;
+                }
+            }
+            case 33: {
+                // Free placement (v3): fractional cell coordinates. Existing rows
+                // default to -1 (not free-placed), preserving layouts exactly.
+                if (!addRealColumn(db, Favorites.FREEX, -1)
+                        || !addRealColumn(db, Favorites.FREEY, -1)) {
+                    // Old version remains, which means we wipe old data
+                    break;
+                }
+            }
+            case 34: {
+                // Gridless free placement (v4): normalized workspace coordinates.
+                // Convert v3 fractional-cell positions with the grid counts in
+                // effect at upgrade time, so items stay exactly where they were.
+                if (!addRealColumn(db, Favorites.NORMX, -1)
+                        || !addRealColumn(db, Favorites.NORMY, -1)) {
+                    break;
+                }
+                int cols = 1;
+                int rows = 1;
+                try {
+                    app.lawnchair.preferences.PreferenceManager prefs =
+                            app.lawnchair.preferences.PreferenceManager.getInstance(mContext);
+                    cols = Math.max(1, prefs.getWorkspaceColumns().get());
+                    rows = Math.max(1, prefs.getWorkspaceRows().get());
+                } catch (Exception e) {
+                    Log.w(TAG, "Grid counts unavailable for norm migration", e);
+                }
+                db.execSQL("UPDATE " + Favorites.TABLE_NAME
+                        + " SET " + Favorites.NORMX + " = " + Favorites.FREEX + " / " + cols
+                        + ".0, " + Favorites.NORMY + " = " + Favorites.FREEY + " / " + rows
+                        + ".0 WHERE " + Favorites.FREEX + " >= 0 AND "
+                        + Favorites.FREEY + " >= 0");
+            }
+            case 35: {
+                // Widget subgrid resize (v10): half-cell span adjustment.
+                // Existing rows default to 0, preserving sizes exactly.
+                if (!addIntegerColumn(db, Favorites.SUBSPANX, 0)
+                        || !addIntegerColumn(db, Favorites.SUBSPANY, 0)) {
+                    break;
+                }
+            }
+            // Fall through
+            case 36: {
                 // DB Upgraded successfully
                 return;
             }
@@ -428,6 +478,18 @@ public class DatabaseHelper extends NoLocaleSQLiteHelper implements
             t.commit();
         } catch (SQLException ex) {
             // Old version remains, which means we wipe old data
+            Log.e(TAG, ex.getMessage(), ex);
+            return false;
+        }
+        return true;
+    }
+
+    private boolean addRealColumn(SQLiteDatabase db, String columnName, double defaultValue) {
+        try (SQLiteTransaction t = new SQLiteTransaction(db)) {
+            db.execSQL("ALTER TABLE favorites ADD COLUMN "
+                    + columnName + " REAL NOT NULL DEFAULT " + defaultValue + ";");
+            t.commit();
+        } catch (SQLException ex) {
             Log.e(TAG, ex.getMessage(), ex);
             return false;
         }

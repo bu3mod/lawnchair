@@ -249,6 +249,40 @@ public class LauncherSettings {
         public static final String CELLY = "cellY";
 
         /**
+         * Sub-grid (half-cell) X offset within {@link #CELLX}: 0 or 1, where 1 shifts the
+         * item half a cell to the right (Nova-style subgrid positioning). Desktop only.
+         * <P>Type: INTEGER</P>
+         */
+        public static final String SUBCELLX = "subCellX";
+
+        /**
+         * Sub-grid (half-cell) Y offset within {@link #CELLY}: 0 or 1, where 1 shifts the
+         * item half a cell down. Desktop only.
+         * <P>Type: INTEGER</P>
+         */
+        public static final String SUBCELLY = "subCellY";
+
+        /**
+         * Legacy v3 free-placement X in fractional cells; -1 = not free-placed.
+         * Kept as a mirror of {@link #NORMX} for downgrade to v3. Desktop only.
+         * <P>Type: REAL</P>
+         */
+        public static final String FREEX = "freeX";
+
+        /** Legacy v3 free-placement Y. See {@link #FREEX}. <P>Type: REAL</P> */
+        public static final String FREEY = "freeY";
+
+        /**
+         * Gridless free X position normalized to workspace width (0..1);
+         * -1 = not free-placed. Independent of grid column count. Desktop only.
+         * <P>Type: REAL</P>
+         */
+        public static final String NORMX = "normX";
+
+        /** Gridless free Y position (0..1 of workspace height). See {@link #NORMX}. */
+        public static final String NORMY = "normY";
+
+        /**
          * The X span of the cell holding the favorite
          * <P>Type: INTEGER</P>
          */
@@ -259,6 +293,17 @@ public class LauncherSettings {
          * <P>Type: INTEGER</P>
          */
         public static final String SPANY = "spanY";
+
+        /**
+         * Sub-grid (half-cell) X span adjustment: 0 or 1, where 1 means the item is
+         * half a cell narrower than {@link #SPANX} (effective span = spanX - 0.5).
+         * SPANX stays >= 1 (it is the ceiling of the effective span). Desktop only.
+         * <P>Type: INTEGER</P>
+         */
+        public static final String SUBSPANX = "subSpanX";
+
+        /** Sub-grid (half-cell) Y span adjustment. See {@link #SUBSPANX}. */
+        public static final String SUBSPANY = "subSpanY";
 
         /**
          * The profile id of the item in the cell.
@@ -327,8 +372,16 @@ public class LauncherSettings {
             columnsToTypes.put(SCREEN, "INTEGER");
             columnsToTypes.put(CELLX, "INTEGER");
             columnsToTypes.put(CELLY, "INTEGER");
+            columnsToTypes.put(SUBCELLX, "INTEGER NOT NULL DEFAULT 0");
+            columnsToTypes.put(SUBCELLY, "INTEGER NOT NULL DEFAULT 0");
+            columnsToTypes.put(FREEX, "REAL NOT NULL DEFAULT -1");
+            columnsToTypes.put(FREEY, "REAL NOT NULL DEFAULT -1");
+            columnsToTypes.put(NORMX, "REAL NOT NULL DEFAULT -1");
+            columnsToTypes.put(NORMY, "REAL NOT NULL DEFAULT -1");
             columnsToTypes.put(SPANX, "INTEGER");
             columnsToTypes.put(SPANY, "INTEGER");
+            columnsToTypes.put(SUBSPANX, "INTEGER NOT NULL DEFAULT 0");
+            columnsToTypes.put(SUBSPANY, "INTEGER NOT NULL DEFAULT 0");
             columnsToTypes.put(ITEM_TYPE, "INTEGER");
             columnsToTypes.put(APPWIDGET_ID, "INTEGER NOT NULL DEFAULT -1");
             columnsToTypes.put(ICON, "BLOB");

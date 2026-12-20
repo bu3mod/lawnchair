@@ -90,7 +90,6 @@ dependencies {
     // Compose android studio preview support
     implementation(libs.compose.material.icons)
     implementation(libs.compose.ui.tooling.preview)
-    debugImplementation(libs.compose.ui.tooling)
 
     // Testing
     // this needs to be modern to support JDK-17 + asm byte code.
@@ -111,7 +110,6 @@ dependencies {
     // Compose UI Tests
     testImplementation(libs.compose.ui.test.junit4)
     androidTestImplementation(libs.compose.ui.test.junit4)
-    debugImplementation(libs.compose.ui.test.manifest)
 
     implementation(projects.concurrent)
     implementation(projects.dagger)

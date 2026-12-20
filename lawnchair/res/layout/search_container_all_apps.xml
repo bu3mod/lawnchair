@@ -51,7 +51,7 @@
             android:letterSpacing="-0.01"
             android:scrollHorizontally="true"
             android:singleLine="true"
-            android:textColor="?android:textColorTertiary"
+            android:textColor="#99000000"
             android:textSize="20sp" />
 
         <app.lawnchair.allapps.FallbackSearchInputView
@@ -70,8 +70,8 @@
             android:privateImeOptions="bc_search"
             android:scrollHorizontally="true"
             android:singleLine="true"
-            android:textColor="?android:textColorPrimary"
-            android:textColorHint="?android:textColorTertiary"
+            android:textColor="#DE000000"
+            android:textColorHint="#99000000"
             android:textSize="20sp" />
 
     </FrameLayout>

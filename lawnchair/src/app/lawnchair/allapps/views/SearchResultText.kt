@@ -25,11 +25,8 @@ class SearchResultText(context: Context, attrs: AttributeSet?) :
         super.onFinishInflate()
         onFocusChangeListener = launcher.focusHandler
         title = ViewCompat.requireViewById(this, R.id.title)
-        if (BlurUtils.supportsBlursOnWindows()) {
-            title.setTextColor(ColorTokens.TextColorPrimary.resolveColor(context))
-        } else {
-            title.setTextColor(ColorTokens.ColorAccent.resolveColor(context))
-        }
+        // Nova-parity v9: dark text on the opaque white drawer.
+        title.setTextColor(0xDE000000.toInt())
         FontManager.INSTANCE.get(context).setCustomFont(title, R.id.font_heading)
     }
 

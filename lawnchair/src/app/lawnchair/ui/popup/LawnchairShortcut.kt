@@ -30,6 +30,7 @@ import app.lawnchair.ui.preferences.PreferenceActivity
 import app.lawnchair.ui.preferences.navigation.AppDrawerAppListToFolder
 import app.lawnchair.views.ComposeBottomSheet
 import com.android.launcher3.AbstractFloatingView
+import com.android.launcher3.LauncherSettings.Favorites.CONTAINER_DESKTOP
 import com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_APPLICATION
 import com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_TASK
 import com.android.launcher3.R
@@ -149,6 +150,41 @@ class LawnchairShortcut {
                 OpenInStore(activity, itemInfo, originalView, packageName, installer)
             }
 
+        private fun freePlacementFactory(
+            iconRes: Int,
+            labelRes: Int,
+            action: (LawnchairLauncher, ItemInfo, View) -> Boolean,
+        ) = SystemShortcut.Factory { activity: LawnchairLauncher, itemInfo: ItemInfo, originalView: View ->
+            val prefs2 = PreferenceManager2.getInstance(activity)
+            if (!prefs2.freePlacement.firstCached() || prefs2.lockHomeScreen.firstCached() ||
+                itemInfo.container != CONTAINER_DESKTOP
+            ) {
+                null
+            } else {
+                FreePlacementAction(activity, itemInfo, originalView, iconRes, labelRes, action)
+            }
+        }
+
+        val FREE_ALIGN_ROW = freePlacementFactory(
+            R.drawable.ic_align_row,
+            R.string.free_align_row,
+        ) { launcher, itemInfo, view -> launcher.workspace.alignFreeItem(itemInfo, view, true) }
+
+        val FREE_ALIGN_COLUMN = freePlacementFactory(
+            R.drawable.ic_align_column,
+            R.string.free_align_column,
+        ) { launcher, itemInfo, view -> launcher.workspace.alignFreeItem(itemInfo, view, false) }
+
+        val FREE_DISTRIBUTE_ROW = freePlacementFactory(
+            R.drawable.ic_distribute_row,
+            R.string.free_distribute_row,
+        ) { launcher, itemInfo, view -> launcher.workspace.distributeFreeBand(itemInfo, view, true) }
+
+        val FREE_DISTRIBUTE_COLUMN = freePlacementFactory(
+            R.drawable.ic_distribute_column,
+            R.string.free_distribute_column,
+        ) { launcher, itemInfo, view -> launcher.workspace.distributeFreeBand(itemInfo, view, false) }
+
         val PAUSE_APPS = SystemShortcut.Factory { activity: LawnchairLauncher, itemInfo: ItemInfo, originalView: View ->
             val context = activity.asContext()
             if (context.checkCallingOrSelfPermission(SUSPEND_APPS_PERMISSION) != PackageManager.PERMISSION_GRANTED) {
@@ -189,6 +225,21 @@ class LawnchairShortcut {
             }
 
             PauseApps(activity, itemInfo, originalView)
+        }
+    }
+
+    class FreePlacementAction(
+        private val launcher: LawnchairLauncher,
+        itemInfo: ItemInfo,
+        private val originalView: View,
+        iconRes: Int,
+        labelRes: Int,
+        private val action: (LawnchairLauncher, ItemInfo, View) -> Boolean,
+    ) : SystemShortcut<LawnchairLauncher>(iconRes, labelRes, launcher, itemInfo, originalView) {
+
+        override fun onClick(v: View) {
+            action(launcher, mItemInfo, originalView)
+            AbstractFloatingView.closeAllOpenViews(launcher)
         }
     }
 

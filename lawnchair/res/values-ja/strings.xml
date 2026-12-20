@@ -17,4 +17,14 @@
 <resources xmlns:tools="http://schemas.android.com/tools" xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
     <string name="generic_smartspace_concatenated_desc">%1$s、%2$s</string>
     <string name="accessibility_smartspace_page">%1$d/%2$d ページ</string>
+    <string name="subgrid_positioning_label">サブグリッド配置</string>
+    <string name="subgrid_positioning_description">アイコン・フォルダ・ウィジェットをグリッドの半セル単位で配置できます</string>
+    <string name="free_placement_label">自由配置</string>
+    <string name="free_placement_description">グリッドなしで自由配置。スナップは他のアイテムと画面端のみ。オンの間はグリッド設定が無効になります</string>
+    <string name="grid_disabled_free_label">グリッド設定は無効</string>
+    <string name="grid_disabled_free_description">自由配置中はグリッド設定は無効です。グリッドサイズやサブグリッドを変更するには自由配置をオフにしてください</string>
+    <string name="free_align_row">行に揃える</string>
+    <string name="free_align_column">列に揃える</string>
+    <string name="free_distribute_row">この行を等間隔</string>
+    <string name="free_distribute_column">この列を等間隔</string>
 </resources>

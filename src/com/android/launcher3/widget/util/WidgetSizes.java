@@ -43,7 +43,7 @@ public final class WidgetSizes {
     /**
      * Returns the list of all possible sizes, in dp, for a widget of given spans on this device.
      */
-    public static ArrayList<SizeF> getWidgetSizesDp(Context context, int spanX, int spanY) {
+    public static ArrayList<SizeF> getWidgetSizesDp(Context context, float spanX, float spanY) {
         ArrayList<SizeF> sizes = new ArrayList<>(2);
         final float density = context.getResources().getDisplayMetrics().density;
 
@@ -57,15 +57,19 @@ public final class WidgetSizes {
 
     /** Returns the size, in pixels, a widget of given spans & {@code profile}. */
     public static Size getWidgetSizePx(DeviceProfile profile, int spanX, int spanY) {
-        final int hBorderSpacing = (spanX - 1) * profile.cellLayoutBorderSpacePx.x;
-        final int vBorderSpacing = (spanY - 1) * profile.cellLayoutBorderSpacePx.y;
+        return getWidgetSizePx(profile, (float) spanX, (float) spanY);
+    }
 
+    /** Size in pixels for a fractional (half-cell step) span. */
+    public static Size getWidgetSizePx(DeviceProfile profile, float spanX, float spanY) {
         Point cellSize = profile.getCellSize();
         Rect padding = profile.widgetPadding;
 
         return new Size(
-                (spanX * cellSize.x) + hBorderSpacing - padding.left - padding.right,
-                (spanY * cellSize.y) + vBorderSpacing - padding.top - padding.bottom);
+                Math.round(spanX * (cellSize.x + profile.cellLayoutBorderSpacePx.x))
+                        - profile.cellLayoutBorderSpacePx.x - padding.left - padding.right,
+                Math.round(spanY * (cellSize.y + profile.cellLayoutBorderSpacePx.y))
+                        - profile.cellLayoutBorderSpacePx.y - padding.top - padding.bottom);
     }
 
     /**
@@ -93,7 +97,7 @@ public final class WidgetSizes {
      * from {@code spanX}, {@code spanY} in all supported device profiles.
      */
     public static void updateWidgetSizeRanges(AppWidgetHostView widgetView, Context context,
-            int spanX, int spanY) {
+            float spanX, float spanY) {
         updateWidgetSizeRangesAsync(
                 widgetView.getAppWidgetId(), widgetView.getAppWidgetInfo(), context, spanX, spanY);
     }
@@ -105,7 +109,7 @@ public final class WidgetSizes {
      * from {@code spanX}, {@code spanY} in all supported device profiles.
      */
     public static void updateWidgetSizeRangesAsync(int widgetId,
-            AppWidgetProviderInfo info, Context context, int spanX, int spanY) {
+            AppWidgetProviderInfo info, Context context, float spanX, float spanY) {
         if (widgetId <= 0 || info == null) {
             return;
         }
@@ -117,8 +121,8 @@ public final class WidgetSizes {
     /**
      * Returns the bundle to be used as the default options for a widget with provided size.
      */
-    public static Bundle getWidgetSizeOptions(Context context, ComponentName provider, int spanX,
-            int spanY) {
+    public static Bundle getWidgetSizeOptions(Context context, ComponentName provider,
+            float spanX, float spanY) {
         ArrayList<SizeF> paddedSizes = getWidgetSizesDp(context, spanX, spanY);
         if (paddedSizes == null || paddedSizes.isEmpty()) {
             Log.e("LC-WidgetSizes", "Failed to get widget sizes for provider: " + provider);

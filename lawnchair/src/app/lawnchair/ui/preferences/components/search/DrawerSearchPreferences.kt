@@ -14,7 +14,6 @@ import app.lawnchair.preferences.preferenceManager
 import app.lawnchair.preferences2.PreferenceManager2
 import app.lawnchair.preferences2.preferenceManager2
 import app.lawnchair.search.algorithms.LawnchairSearchAlgorithm
-import app.lawnchair.search.algorithms.engine.provider.web.CustomWebSearchProvider
 import app.lawnchair.ui.preferences.LocalNavController
 import app.lawnchair.ui.preferences.components.HiddenAppsInSearchPreference
 import app.lawnchair.ui.preferences.components.controls.ListPreference
@@ -56,11 +55,6 @@ fun DrawerSearchPreference(
             )
             SearchProvider(
                 context = context,
-            )
-            SwitchPreference(
-                label = stringResource(R.string.allapps_match_qsb_style_label),
-                description = stringResource(R.string.allapps_match_qsb_style_description),
-                adapter = prefs2.matchHotseatQsbStyle.getAdapter(),
             )
         }
 
@@ -126,16 +120,7 @@ private fun SearchProvider(
         sequenceOf(
             ListPreferenceEntry(LawnchairSearchAlgorithm.APP_SEARCH) { stringResource(R.string.search_algorithm_app_search) },
             ListPreferenceEntry(LawnchairSearchAlgorithm.LOCAL_SEARCH) { stringResource(R.string.search_algorithm_global_search_on_device) },
-            ListPreferenceEntry(LawnchairSearchAlgorithm.ASI_SEARCH) { stringResource(R.string.search_algorithm_global_search_via_asi) },
-        ).filter {
-            when (it.value) {
-                LawnchairSearchAlgorithm.ASI_SEARCH -> LawnchairSearchAlgorithm.isASISearchEnabled(
-                    context,
-                )
-
-                else -> true
-            }
-        }.toList()
+        ).toList()
     }
 
     ListPreference(
@@ -153,24 +138,6 @@ private fun LocalSearchSettings(
     context: Context,
 ) {
     val navController = LocalNavController.current
-    val webSuggestionProvider =
-        stringResource(prefs2.webSuggestionProvider.getAdapter().state.value.label)
-
-    TwoTargetSwitchPreference(
-        adapter = prefs.searchResultStartPageSuggestion.getAdapter(),
-        label = stringResource(id = R.string.search_pref_result_web_title),
-        description = if (webSuggestionProvider == stringResource(CustomWebSearchProvider.label)) {
-            webSuggestionProvider
-        } else {
-            stringResource(
-                id = R.string.search_pref_result_web_provider_description,
-                webSuggestionProvider,
-            )
-        },
-        onClick = {
-            navController.navigate(SearchProviderPreference(SearchProviderId.WEB))
-        },
-    )
     val peopleAdapter = prefs.searchResultPeople.getAdapter()
     val peopleEnabled = rememberPermissionState(android.Manifest.permission.READ_CONTACTS).status.isGranted
     TwoTargetSwitchPreference(

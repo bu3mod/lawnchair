@@ -290,20 +290,36 @@ public class AppWidgetResizeFrame extends AbstractFloatingView implements View.O
         }
 
 
+        // Min/max spans are tracked in half-cell units so widgets resize in
+        // subgrid (0.5-cell) steps. The minimum comes from the provider's
+        // minResizeWidth/Height (dp), clamped to within half a cell of the
+        // whole-cell minSpan, so a widget may shrink to 0.5 cells only when
+        // its declared minimum fits in half a cell. The maximum keeps the
+        // existing whole-cell maxSpan, with half steps inside it.
+        DeviceProfile profile = mLauncher.getDeviceProfile();
+        float density = getResources().getDisplayMetrics().density;
         if (unlimited) {
             mMinHSpan = 1;
             mMinVSpan = 1;
-            mMaxHSpan = idp.numColumns;
-            mMaxVSpan = idp.numRows;
+            mMaxHSpan = 2 * idp.numColumns;
+            mMaxVSpan = 2 * idp.numRows;
             // If widget is resizable in any direction, make it resizable in both
             if (resizeMode != AppWidgetProviderInfo.RESIZE_NONE) {
                 resizeMode = AppWidgetProviderInfo.RESIZE_BOTH;
             }
         } else {
-            mMinHSpan = info.minSpanX;
-            mMinVSpan = info.minSpanY;
-            mMaxHSpan = info.maxSpanX;
-            mMaxVSpan = info.maxSpanY;
+            mMinHSpan = minHalfSpan(info.minResizeWidth, info.minSpanX,
+                    cellLayout.getCellWidth() + profile.cellLayoutBorderSpacePx.x,
+                    profile.cellLayoutBorderSpacePx.x,
+                    profile.widgetPadding.left + profile.widgetPadding.right, density);
+            mMinVSpan = minHalfSpan(info.minResizeHeight, info.minSpanY,
+                    cellLayout.getCellHeight() + profile.cellLayoutBorderSpacePx.y,
+                    profile.cellLayoutBorderSpacePx.y,
+                    profile.widgetPadding.top + profile.widgetPadding.bottom, density);
+            mMaxHSpan = Math.min(2 * idp.numColumns, 2 * Math.max(info.maxSpanX, info.minSpanX));
+            mMaxVSpan = Math.min(2 * idp.numRows, 2 * Math.max(info.maxSpanY, info.minSpanY));
+            mMaxHSpan = Math.max(mMaxHSpan, mMinHSpan);
+            mMaxVSpan = Math.max(mMaxVSpan, mMinVSpan);
         }
 
         LauncherAppWidgetInfo widgetInfoOnView = (LauncherAppWidgetInfo) mWidgetView.getTag();
@@ -311,11 +327,12 @@ public class AppWidgetResizeFrame extends AbstractFloatingView implements View.O
 
         // on font / display change, the dp/px size of a cell changes, which means, existing spans
         // may be invalid. User should be able to resize to the correct widget size.
-        boolean isWidgetVSpanInvalid = widgetInfoOnView.spanY < mMinVSpan;
+        boolean isWidgetVSpanInvalid = 2 * widgetInfoOnView.spanY - widgetInfoOnView.subSpanY
+                < mMinVSpan;
         // Lawnchair: use the (possibly overridden) resizeMode so force/unlimited resize can
         // show handles even for widgets whose provider declares limited/no resizing.
         mVerticalResizeActive = (resizeMode & AppWidgetProviderInfo.RESIZE_VERTICAL) != 0 && (
-                (mMinVSpan < idp.numRows && mMaxVSpan > 1 && mMinVSpan < mMaxVSpan)
+                (mMinVSpan < 2 * idp.numRows && mMaxVSpan > 1 && mMinVSpan < mMaxVSpan)
                         || isWidgetVSpanInvalid);
         if (!mVerticalResizeActive) {
             mDragHandles[INDEX_TOP].setVisibility(GONE);
@@ -324,12 +341,13 @@ public class AppWidgetResizeFrame extends AbstractFloatingView implements View.O
 
         // on font / display change, the dp/px size of a cell changes, which means, existing spans
         // may be invalid. User should be able to resize to the correct widget size.
-        boolean isWidgetHSpanInvalid = widgetInfoOnView.spanX < mMinHSpan;
+        boolean isWidgetHSpanInvalid = 2 * widgetInfoOnView.spanX - widgetInfoOnView.subSpanX
+                < mMinHSpan;
         // Lawnchair: use the (possibly overridden) resizeMode so force/unlimited resize can
         // show handles even for widgets whose provider declares limited/no resizing.
         mHorizontalResizeActive =
                 (resizeMode & AppWidgetProviderInfo.RESIZE_HORIZONTAL) != 0 && (
-                        (mMinHSpan < idp.numColumns && mMaxHSpan > 1 && mMinHSpan < mMaxHSpan)
+                        (mMinHSpan < 2 * idp.numColumns && mMaxHSpan > 1 && mMinHSpan < mMaxHSpan)
                                 || isWidgetHSpanInvalid);
         if (!mHorizontalResizeActive) {
             mDragHandles[INDEX_LEFT].setVisibility(GONE);
@@ -379,8 +397,12 @@ public class AppWidgetResizeFrame extends AbstractFloatingView implements View.O
         lp.setTmpCellX(presenterPos.cellX);
         lp.setCellY(presenterPos.cellY);
         lp.setTmpCellY(presenterPos.cellY);
+        lp.setTmpSubCellX(lp.getSubCellX());
+        lp.setTmpSubCellY(lp.getSubCellY());
         lp.cellHSpan = widgetInfo.spanX;
         lp.cellVSpan = widgetInfo.spanY;
+        lp.setSubSpanX(widgetInfo.subSpanX);
+        lp.setSubSpanY(widgetInfo.subSpanY);
         lp.isLockedToGrid = true;
 
         // When we create the resize frame, we first mark all cells as unoccupied. The appropriate
@@ -523,7 +545,23 @@ public class AppWidgetResizeFrame extends AbstractFloatingView implements View.O
     }
 
     /**
+     * Minimum span in half-cell units from the provider's minimum resize size
+     * (dp), clamped to within half a cell below the whole-cell minSpan.
+     */
+    private static int minHalfSpan(int minSizeDp, int minSpan, int pitchPx, int borderPx,
+            int paddingPx, float density) {
+        int wholeMinHalf = Math.max(1, 2 * minSpan);
+        if (minSizeDp <= 0 || pitchPx <= 0) {
+            return wholeMinHalf;
+        }
+        float effNeeded = (minSizeDp * density + borderPx + paddingPx) / pitchPx;
+        int half = (int) Math.ceil(2f * effNeeded - 1e-3f);
+        return Math.max(Math.max(1, wholeMinHalf - 1), Math.min(wholeMinHalf, half));
+    }
+
+    /**
      *  Based on the current deltas, we determine if and how to resize the widget.
+     *  Steps are half a cell (subgrid units) on each axis.
      */
     private void resizeWidgetIfNeeded(boolean onDismiss) {
         ViewGroup.LayoutParams wlp = mWidgetView.getLayoutParams();
@@ -531,8 +569,8 @@ public class AppWidgetResizeFrame extends AbstractFloatingView implements View.O
             return;
         }
         DeviceProfile dp = mLauncher.getDeviceProfile();
-        float xThreshold = mCellLayout.getCellWidth() + dp.cellLayoutBorderSpacePx.x;
-        float yThreshold = mCellLayout.getCellHeight() + dp.cellLayoutBorderSpacePx.y;
+        float xThreshold = (mCellLayout.getCellWidth() + dp.cellLayoutBorderSpacePx.x) / 2f;
+        float yThreshold = (mCellLayout.getCellHeight() + dp.cellLayoutBorderSpacePx.y) / 2f;
 
         // LC-Note: Horizontal steps use the edge-aware increment, see getHSpanIncrement.
         int hSpanInc = getHSpanIncrement((mDeltaX + mDeltaXAddOn) / xThreshold - mRunningHInc);
@@ -545,35 +583,38 @@ public class AppWidgetResizeFrame extends AbstractFloatingView implements View.O
 
         CellLayoutLayoutParams lp = (CellLayoutLayoutParams) wlp;
 
-        int spanX = lp.cellHSpan;
-        int spanY = lp.cellVSpan;
+        // Work in half-cell coordinates: origin and span.
         int cellX = lp.useTmpCoords ? lp.getTmpCellX() : lp.getCellX();
         int cellY = lp.useTmpCoords ? lp.getTmpCellY() : lp.getCellY();
+        int subCellX = lp.useTmpCoords ? lp.getTmpSubCellX() : lp.getSubCellX();
+        int subCellY = lp.useTmpCoords ? lp.getTmpSubCellY() : lp.getSubCellY();
+        int halfX = 2 * cellX + subCellX;
+        int halfY = 2 * cellY + subCellY;
+        int halfSpanX = 2 * lp.cellHSpan - lp.getSubSpanX();
+        int halfSpanY = 2 * lp.cellVSpan - lp.getSubSpanY();
 
-        // For each border, we bound the resizing based on the minimum width, and the maximum
-        // expandability.
-        mTempRange1.set(cellX, spanX + cellX);
+        mTempRange1.set(halfX, halfX + halfSpanX);
         int hSpanDelta = mTempRange1.applyDeltaAndBound(mLeftBorderActive, mRightBorderActive,
-                hSpanInc, mMinHSpan, mMaxHSpan, mCellLayout.getCountX(), mTempRange2);
-        cellX = mTempRange2.start;
-        spanX = mTempRange2.size();
+                hSpanInc, mMinHSpan, mMaxHSpan, 2 * mCellLayout.getCountX(), mTempRange2);
+        int originDeltaHalfX = mTempRange2.start - halfX;
+        halfX = mTempRange2.start;
+        halfSpanX = mTempRange2.size();
         if (hSpanDelta != 0) {
             mDirectionVector[0] = mLeftBorderActive ? -1 : 1;
         }
 
-        mTempRange1.set(cellY, spanY + cellY);
+        mTempRange1.set(halfY, halfY + halfSpanY);
         int vSpanDelta = mTempRange1.applyDeltaAndBound(mTopBorderActive, mBottomBorderActive,
-                vSpanInc, mMinVSpan, mMaxVSpan, mCellLayout.getCountY(), mTempRange2);
-        cellY = mTempRange2.start;
-        spanY = mTempRange2.size();
+                vSpanInc, mMinVSpan, mMaxVSpan, 2 * mCellLayout.getCountY(), mTempRange2);
+        int originDeltaHalfY = mTempRange2.start - halfY;
+        halfY = mTempRange2.start;
+        halfSpanY = mTempRange2.size();
         if (vSpanDelta != 0) {
             mDirectionVector[1] = mTopBorderActive ? -1 : 1;
         }
 
         if (!onDismiss && vSpanDelta == 0 && hSpanDelta == 0) return;
 
-        // We always want the final commit to match the feedback, so we make sure to use the
-        // last used direction vector when committing the resize / reorder.
         if (onDismiss) {
             mDirectionVector[0] = mLastDirectionVector[0];
             mDirectionVector[1] = mLastDirectionVector[1];
@@ -582,28 +623,46 @@ public class AppWidgetResizeFrame extends AbstractFloatingView implements View.O
             mLastDirectionVector[1] = mDirectionVector[1];
         }
 
-        // We don't want to evaluate resize if a widget was pending config activity and was already
-        // occupying a space on the screen. This otherwise will cause reorder algorithm evaluate a
-        // different location for the widget and cause a jump.
+        int spanX = Math.max(1, (halfSpanX + 1) / 2);
+        int spanY = Math.max(1, (halfSpanY + 1) / 2);
+        int subSpanX = halfSpanX % 2 == 0 ? 0 : 1;
+        int subSpanY = halfSpanY % 2 == 0 ? 0 : 1;
+        cellX = Math.floorDiv(halfX, 2);
+        cellY = Math.floorDiv(halfY, 2);
+        subCellX = Math.floorMod(halfX, 2);
+        subCellY = Math.floorMod(halfY, 2);
+
         if (!(mWidgetView instanceof PendingAppWidgetHostView) && mCellLayout.createAreaForResize(
-                cellX, cellY, spanX, spanY, mWidgetView, mDirectionVector, onDismiss)) {
-            if (mStateAnnouncer != null && (lp.cellHSpan != spanX || lp.cellVSpan != spanY) ) {
-                mStateAnnouncer.announce(
-                        mLauncher.getString(R.string.widget_resized, spanX, spanY));
+                cellX, cellY, subCellX, subCellY, spanX, spanY, subSpanX, subSpanY,
+                originDeltaHalfX, originDeltaHalfY, mWidgetView, mDirectionVector, onDismiss)) {
+            if (mStateAnnouncer != null
+                    && (lp.cellHSpan != spanX || lp.cellVSpan != spanY
+                            || lp.getSubSpanX() != subSpanX || lp.getSubSpanY() != subSpanY)) {
+                mStateAnnouncer.announce(mLauncher.getString(R.string.widget_resized,
+                        formatSpan(halfSpanX), formatSpan(halfSpanY)));
             }
 
             lp.setTmpCellX(cellX);
             lp.setTmpCellY(cellY);
+            lp.setTmpSubCellX(subCellX);
+            lp.setTmpSubCellY(subCellY);
             lp.cellHSpan = spanX;
             lp.cellVSpan = spanY;
+            lp.setSubSpanX(subSpanX);
+            lp.setSubSpanY(subSpanY);
             mRunningVInc += vSpanDelta;
             mRunningHInc += hSpanDelta;
 
             if (!onDismiss) {
-                WidgetSizes.updateWidgetSizeRanges(mWidgetView, mLauncher, spanX, spanY);
+                WidgetSizes.updateWidgetSizeRanges(mWidgetView, mLauncher,
+                        halfSpanX / 2f, halfSpanY / 2f);
             }
         }
         mWidgetView.requestLayout();
+    }
+
+    private static String formatSpan(int halfSpan) {
+        return halfSpan % 2 == 0 ? Integer.toString(halfSpan / 2) : (halfSpan / 2) + ".5";
     }
 
     @Override
@@ -621,11 +680,11 @@ public class AppWidgetResizeFrame extends AbstractFloatingView implements View.O
 
     private void onTouchUp() {
         DeviceProfile dp = mLauncher.getDeviceProfile();
-        int xThreshold = mCellLayout.getCellWidth() + dp.cellLayoutBorderSpacePx.x;
-        int yThreshold = mCellLayout.getCellHeight() + dp.cellLayoutBorderSpacePx.y;
+        float xThreshold = (mCellLayout.getCellWidth() + dp.cellLayoutBorderSpacePx.x) / 2f;
+        float yThreshold = (mCellLayout.getCellHeight() + dp.cellLayoutBorderSpacePx.y) / 2f;
 
-        mDeltaXAddOn = mRunningHInc * xThreshold;
-        mDeltaYAddOn = mRunningVInc * yThreshold;
+        mDeltaXAddOn = Math.round(mRunningHInc * xThreshold);
+        mDeltaYAddOn = Math.round(mRunningVInc * yThreshold);
         mDeltaX = 0;
         mDeltaY = 0;
         mHorizontalEdgeReached = false; // LC-Note: Reset along with the deltas.

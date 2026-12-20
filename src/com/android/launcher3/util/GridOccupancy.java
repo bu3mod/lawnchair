@@ -87,12 +87,22 @@ public class GridOccupancy {
         markCells(r.left, r.top, r.width(), r.height(), value);
     }
 
+    /**
+     * Marks the whole cells covered by {@code cell} in a whole-cell occupancy grid.
+     * A half-shifted (subgrid) item straddles an extra cell on that axis, which is
+     * marked as well so whole-cell placement never overlaps it.
+     */
     public void markCells(CellAndSpan cell, boolean value) {
-        markCells(cell.cellX, cell.cellY, cell.spanX, cell.spanY, value);
+        markCells(cell.cellX, cell.cellY,
+                SubgridMath.wholeCellsCovered(cell.spanX, cell.subCellX, cell.subSpanX),
+                SubgridMath.wholeCellsCovered(cell.spanY, cell.subCellY, cell.subSpanY), value);
     }
 
+    /** Whole-cell occupancy marking for an item; see {@link #markCells(CellAndSpan, boolean)}. */
     public void markCells(ItemInfo item, boolean value) {
-        markCells(item.cellX, item.cellY, item.spanX, item.spanY, value);
+        markCells(item.cellX, item.cellY,
+                SubgridMath.wholeCellsCovered(item.spanX, item.subCellX, item.subSpanX),
+                SubgridMath.wholeCellsCovered(item.spanY, item.subCellY, item.subSpanY), value);
     }
 
     public void clear() {

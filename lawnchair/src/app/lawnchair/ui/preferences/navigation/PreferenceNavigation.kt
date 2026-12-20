@@ -49,7 +49,6 @@ import app.lawnchair.ui.preferences.destinations.PredictionsPreferences
 import app.lawnchair.ui.preferences.destinations.PreferencesDashboard
 import app.lawnchair.ui.preferences.destinations.QuickstepPreferences
 import app.lawnchair.ui.preferences.destinations.SearchPreferences
-import app.lawnchair.ui.preferences.destinations.SearchProviderPreferences
 import app.lawnchair.ui.preferences.destinations.SelectAppsForDrawerFolder
 import app.lawnchair.ui.preferences.destinations.SelectIconPreference
 import app.lawnchair.ui.preferences.destinations.ShapePreference
@@ -153,9 +152,6 @@ fun PreferenceNavigation(
         composable<Dock>(
             deepLinks = getDeepLink(Dock),
         ) { DockPreferences() }
-        composable<DockSearchProvider>(
-            deepLinks = getDeepLink(DockSearchProvider),
-        ) { SearchProviderPreferences() }
 
         composable<Smartspace>(
             deepLinks = getDeepLink(Smartspace),

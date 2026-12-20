@@ -79,6 +79,10 @@ public class LauncherDelegate {
                         CellLayout cellLayout = mLauncher.getCellLayout(info.container,
                                 mLauncher.getCellPosMapper().mapModelToPresenter(info).screenId);
                         finalItem =  info.getContents().remove(0);
+                        // The remaining item takes the folder's exact position,
+                        // including any subgrid half-cell offset.
+                        finalItem.subCellX = info.subCellX;
+                        finalItem.subCellY = info.subCellY;
                         newIcon = mLauncher.getItemInflater().inflateItem(finalItem, cellLayout);
                         mLauncher.getModelWriter().addOrMoveItemInDatabase(finalItem,
                                 info.container, info.screenId, info.cellX, info.cellY);

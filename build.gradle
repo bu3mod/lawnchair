@@ -236,6 +236,12 @@ android {
         }
 
         release {
+            // Nova-parity: keep the ".debug" applicationId suffix so release
+            // builds overwrite-install over nova-v1..v7 (app.lawnchair.debug)
+            // and preserve the user layout/data. The suffix is retained
+            // solely for data continuity; this is a non-debuggable release.
+            applicationIdSuffix ".debug"
+            debuggable false
             resValue("string", "derived_app_name", "Lawnchair")
             minifyEnabled true
             shrinkResources true
@@ -443,7 +449,6 @@ dependencies {
     implementation libs.compose.ui.util
     implementation libs.compose.ui.graphics
     implementation libs.bundles.graphics
-    debugImplementation libs.compose.ui.tooling
     implementation libs.compose.ui.tooling.preview
     implementation libs.compose.ui.google.fonts
     implementation libs.compose.foundation
@@ -496,8 +501,6 @@ dependencies {
 
     implementation libs.androidx.exifinterface
 
-    debugImplementation libs.leakcanary.android
-    debugImplementation libs.leakcanary.androidstudio
 }
 
 ksp {

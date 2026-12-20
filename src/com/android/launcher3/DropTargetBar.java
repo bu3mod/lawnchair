@@ -131,11 +131,10 @@ public class DropTargetBar extends FrameLayout
     }
 
     public void setup(DragController dragController) {
-        dragController.addDragListener(this);
-        for (int i = 0; i < mDropTargets.length; i++) {
-            dragController.addDragListener(mDropTargets[i]);
-            dragController.addDropTarget(mDropTargets[i]);
-        }
+        // Nova-parity v9: no delete/uninstall drop-target bar during drag.
+        // Long-press menu provides remove/uninstall; accessibility actions still
+        // reach the target objects via getDropTargets().
+        setVisibility(View.GONE);
     }
 
     @Override
@@ -242,8 +241,9 @@ public class DropTargetBar extends FrameLayout
         }
 
         DeviceProfile dp = mLauncher.getDeviceProfile();
-        // Center vertical bar over scaled workspace, accounting for hotseat offset.
-        float scale = dp.getWorkspaceSpringLoadScale(mLauncher);
+        // Center vertical bar over the workspace, accounting for hotseat offset.
+        // Nova-parity: the workspace no longer shrinks during drag, so scale is 1.
+        float scale = 1f;
         Workspace<?> ws = mLauncher.getWorkspace();
         int barCenter;
         if (dp.getDeviceProperties().isTwoPanels()) {
@@ -303,7 +303,10 @@ public class DropTargetBar extends FrameLayout
     }
 
     public void animateToVisibility(boolean isVisible) {
-        if (mVisible != isVisible) {
+        // Nova-parity v9: bar never shows.
+        mVisible = false;
+        setVisibility(View.GONE);
+        if (false) {
             mVisible = isVisible;
 
             // Cancel any existing animation

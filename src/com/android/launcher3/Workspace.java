@@ -121,6 +121,7 @@ import com.android.launcher3.touch.WorkspaceTouchListener;
 import com.android.launcher3.util.EdgeEffectCompat;
 import com.android.launcher3.util.Executors;
 import com.android.launcher3.util.IntArray;
+import com.android.launcher3.util.FreePlacementMath;
 import com.android.launcher3.util.IntSet;
 import com.android.launcher3.util.IntSparseArrayMap;
 import com.android.launcher3.util.LauncherBindableItemsContainer;
@@ -185,6 +186,10 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
 
     private static final int ADJACENT_SCREEN_DROP_DURATION = 300;
 
+    // Nova-parity: width of the screen-edge hover zone that switches pages during a
+    // drag now that the workspace no longer shrinks to reveal neighbouring pages.
+    private static final float EDGE_HOVER_ZONE_DP = 28f;
+
     public static final int DEFAULT_PAGE = 0;
 
     private int mAllAppsIconSize;
@@ -212,9 +217,14 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
 
     /**
      * Target drop area calculated during last acceptDrop call.
+     * [0]/[1] are the whole cell, [2]/[3] the subgrid half-cell offset (0 or 1).
      */
     @Thunk
-    int[] mTargetCell = new int[2];
+    int[] mTargetCell = new int[4];
+
+    /** Free-placement drop target (fractional cells) from the last drag-over. */
+    private final float[] mFreeTarget = new float[] {-1f, -1f};
+    private final float[] mFreeGuides = new float[] {-1f, -1f};
     private int mDragOverX = -1;
     private int mDragOverY = -1;
 
@@ -446,7 +456,8 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                     LauncherAppWidgetInfo launcherAppWidgetInfo =
                             (LauncherAppWidgetInfo) view.getTag();
                     WidgetSizes.updateWidgetSizeRanges((LauncherAppWidgetHostView) view,
-                            mLauncher, launcherAppWidgetInfo.spanX, launcherAppWidgetInfo.spanY);
+                            mLauncher, launcherAppWidgetInfo.effectiveSpanX(),
+                            launcherAppWidgetInfo.effectiveSpanY());
                 }
             }
         }
@@ -2108,6 +2119,19 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                 return true;
             }
 
+            if (dropTargetLayout.computeFreeTarget((int) mDragViewVisualCenter[0],
+                    (int) mDragViewVisualCenter[1], d.dragInfo.effectiveSpanX(),
+                    d.dragInfo.effectiveSpanY(), null, mFreeTarget,
+                    mFreeGuides)) {
+                // Free placement: overlap is allowed, no reorder needed.
+                mTargetCell[0] = FreePlacementMath.approxCell(mFreeTarget[0],
+                        dropTargetLayout.getCountX());
+                mTargetCell[1] = FreePlacementMath.approxCell(mFreeTarget[1],
+                        dropTargetLayout.getCountY());
+                mTargetCell[2] = mTargetCell[3] = 0;
+                return true;
+            }
+
             int[] resultSpan = new int[2];
             mTargetCell = dropTargetLayout.performReorder((int) mDragViewVisualCenter[0],
                     (int) mDragViewVisualCenter[1], minSpanX, minSpanY, spanX, spanY,
@@ -2195,8 +2219,11 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         boolean hasntMoved = false;
         if (mDragInfo != null) {
             CellLayout cellParent = getParentCellLayoutForView(mDragInfo.cell);
-            hasntMoved = (mDragInfo.cellX == targetCell[0] &&
-                    mDragInfo.cellY == targetCell[1]) && (cellParent == target);
+            // v == mDragInfo.cell also covers dropping a half-shifted item onto the
+            // cell it straddles, where targetCell differs from its base cell.
+            hasntMoved = v == mDragInfo.cell
+                    || ((mDragInfo.cellX == targetCell[0] &&
+                    mDragInfo.cellY == targetCell[1]) && (cellParent == target));
         }
 
         if (v == null || hasntMoved || !mCreateUserFolderOnDrop) return false;
@@ -2219,12 +2246,23 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             target.removeView(v);
             mStatsLogManager.logger().withItemInfo(destInfo).withInstanceId(d.logInstanceId)
                     .log(LauncherEvent.LAUNCHER_ITEM_DROP_FOLDER_CREATED);
-            FolderIcon fi = mLauncher.addFolder(target, container, screenId, targetCell[0],
-                    targetCell[1]);
+            // The folder takes the destination icon's exact position, including any
+            // subgrid half-cell or free-placement offset.
+            FolderIcon fi = mLauncher.addFolder(target, container, screenId, destInfo.cellX,
+                    destInfo.cellY, destInfo.subCellX, destInfo.subCellY,
+                    destInfo.normX, destInfo.normY);
             destInfo.cellX = -1;
             destInfo.cellY = -1;
+            destInfo.subCellX = 0;
+            destInfo.subCellY = 0;
+            destInfo.normX = -1f;
+            destInfo.normY = -1f;
             sourceInfo.cellX = -1;
             sourceInfo.cellY = -1;
+            sourceInfo.subCellX = 0;
+            sourceInfo.subCellY = 0;
+            sourceInfo.normX = -1f;
+            sourceInfo.normY = -1f;
 
             // If the dragView is null, we can't animate
             boolean animate = d != null;
@@ -2249,6 +2287,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         if (distance > target.getFolderCreationRadius(targetCell)) return false;
 
         View dropOverView = target.getChildAt(targetCell[0], targetCell[1]);
+        if (dropOverView == newView) return false;
         if (!mAddToExistingFolderOnDrop) return false;
         mAddToExistingFolderOnDrop = false;
 
@@ -2270,6 +2309,170 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
 
     @Override
     public void prepareAccessibilityDrop() {}
+
+    /**
+     * Aligns a desktop item to the nearest neighbor row (row=true, aligns Y)
+     * or column (row=false, aligns X), converting it to free placement.
+     * Used by the long-press popup menu (行に揃える / 列に揃える).
+     *
+     * @return true if the item was moved
+     */
+    public boolean alignFreeItem(ItemInfo info, View view, boolean row) {
+        CellLayout layout = getParentCellLayoutForView(view);
+        if (layout == null || info == null || info.container != CONTAINER_DESKTOP) {
+            return false;
+        }
+        int countX = layout.getCountX();
+        int countY = layout.getCountY();
+        float mySpanNorm = row ? FreePlacementMath.spanNorm(info.effectiveSpanY(), countY)
+                : FreePlacementMath.spanNorm(info.effectiveSpanX(), countX);
+        float myCenter = row ? info.effectiveNormY(countY) + mySpanNorm / 2f
+                : info.effectiveNormX(countX) + mySpanNorm / 2f;
+        ArrayList<Float> candidates = new ArrayList<>();
+        ShortcutAndWidgetContainer container = layout.getShortcutsAndWidgets();
+        for (int i = 0; i < container.getChildCount(); i++) {
+            View child = container.getChildAt(i);
+            if (child == view || !(child.getTag() instanceof ItemInfo other)) continue;
+            if (other.container != CONTAINER_DESKTOP) continue;
+            float otherSpanNorm = row ? FreePlacementMath.spanNorm(other.effectiveSpanY(), countY)
+                    : FreePlacementMath.spanNorm(other.effectiveSpanX(), countX);
+            candidates.add(row ? other.effectiveNormY(countY) + otherSpanNorm / 2f
+                    : other.effectiveNormX(countX) + otherSpanNorm / 2f);
+        }
+        if (candidates.isEmpty()) {
+            return false;
+        }
+        float[] targets = new float[candidates.size()];
+        for (int i = 0; i < targets.length; i++) {
+            targets[i] = candidates.get(i);
+        }
+        float targetCenter = targets[FreePlacementMath.nearestIndex(myCenter, targets)];
+        float newNormX = info.effectiveNormX(countX);
+        float newNormY = info.effectiveNormY(countY);
+        if (row) {
+            newNormY = targetCenter - mySpanNorm / 2f;
+        } else {
+            newNormX = targetCenter - mySpanNorm / 2f;
+        }
+        applyFreePosition(layout, info, view, newNormX, newNormY);
+        return true;
+    }
+
+    /**
+     * Distributes the items in approximately the same row (row=true) or
+     * column (row=false) as {@code info} with equal gaps, keeping the
+     * outermost items fixed. Used by the long-press popup menu
+     * (この行を等間隔 / この列を等間隔).
+     *
+     * @return true if at least 3 items were distributed
+     */
+    public boolean distributeFreeBand(ItemInfo info, View view, boolean row) {
+        CellLayout layout = getParentCellLayoutForView(view);
+        if (layout == null || info == null || info.container != CONTAINER_DESKTOP) {
+            return false;
+        }
+        int countX = layout.getCountX();
+        int countY = layout.getCountY();
+        float myCrossSpan = row ? FreePlacementMath.spanNorm(info.effectiveSpanY(), countY)
+                : FreePlacementMath.spanNorm(info.effectiveSpanX(), countX);
+        float myCrossCenter = row ? info.effectiveNormY(countY) + myCrossSpan / 2f
+                : info.effectiveNormX(countX) + myCrossSpan / 2f;
+        // Same row/column: cross centers within ~0.6 item height/width.
+        float bandTol = 0.6f * myCrossSpan;
+        ArrayList<View> bandViews = new ArrayList<>();
+        ArrayList<ItemInfo> bandInfos = new ArrayList<>();
+        ShortcutAndWidgetContainer container = layout.getShortcutsAndWidgets();
+        for (int i = 0; i < container.getChildCount(); i++) {
+            View child = container.getChildAt(i);
+            if (!(child.getTag() instanceof ItemInfo other)) continue;
+            if (other.container != CONTAINER_DESKTOP) continue;
+            float crossSpan = row ? FreePlacementMath.spanNorm(other.effectiveSpanY(), countY)
+                    : FreePlacementMath.spanNorm(other.effectiveSpanX(), countX);
+            float crossCenter = row ? other.effectiveNormY(countY) + crossSpan / 2f
+                    : other.effectiveNormX(countX) + crossSpan / 2f;
+            if (FreePlacementMath.sameBand(myCrossCenter, crossCenter, bandTol)) {
+                bandViews.add(child);
+                bandInfos.add(other);
+            }
+        }
+        if (bandInfos.size() < 3) {
+            return false;
+        }
+        ArrayList<Integer> order = new ArrayList<>();
+        for (int i = 0; i < bandInfos.size(); i++) {
+            order.add(i);
+        }
+        order.sort((a, b) -> Float.compare(
+                row ? bandInfos.get(a).effectiveNormX(countX)
+                        : bandInfos.get(a).effectiveNormY(countY),
+                row ? bandInfos.get(b).effectiveNormX(countX)
+                        : bandInfos.get(b).effectiveNormY(countY)));
+        // Distribute by visual (icon) edges, not cell spans, so icons
+        // placed closer than one cell pitch still get equal visible gaps
+        // (nova-v5). The outermost items stay fixed.
+        float[] starts = new float[order.size()];
+        float[] spans = new float[order.size()];
+        float[] offsets = new float[order.size()];
+        float crossCenterSum = 0f;
+        for (int i = 0; i < order.size(); i++) {
+            ItemInfo item = bandInfos.get(order.get(i));
+            float spanNorm = row ? FreePlacementMath.spanNorm(item.effectiveSpanX(), countX)
+                    : FreePlacementMath.spanNorm(item.effectiveSpanY(), countY);
+            float visSpan = row ? layout.visualSpanNormX(item.spanX)
+                    : layout.visualSpanNormY(item.spanY);
+            offsets[i] = (spanNorm - visSpan) / 2f;
+            starts[i] = (row ? item.effectiveNormX(countX) : item.effectiveNormY(countY))
+                    + offsets[i];
+            spans[i] = visSpan;
+            float crossSpan = row ? FreePlacementMath.spanNorm(item.effectiveSpanY(), countY)
+                    : FreePlacementMath.spanNorm(item.effectiveSpanX(), countX);
+            crossCenterSum += (row ? item.effectiveNormY(countY) : item.effectiveNormX(countX))
+                    + crossSpan / 2f;
+        }
+        float[] distributed = FreePlacementMath.distributeEqualGaps(starts, spans);
+        // Also align the whole band on the cross axis (row/column average).
+        float crossCenterAvg = crossCenterSum / order.size();
+        for (int i = 0; i < order.size(); i++) {
+            ItemInfo item = bandInfos.get(order.get(i));
+            View child = bandViews.get(order.get(i));
+            float crossSpan = row ? FreePlacementMath.spanNorm(item.effectiveSpanY(), countY)
+                    : FreePlacementMath.spanNorm(item.effectiveSpanX(), countX);
+            float newNormX = row ? distributed[i] - offsets[i]
+                    : crossCenterAvg - crossSpan / 2f;
+            float newNormY = row ? crossCenterAvg - crossSpan / 2f
+                    : distributed[i] - offsets[i];
+            applyFreePosition(layout, item, child, newNormX, newNormY);
+        }
+        return true;
+    }
+
+    /** Applies and persists a free position for one desktop item. */
+    private void applyFreePosition(CellLayout layout, ItemInfo info, View view,
+            float normX, float normY) {
+        info.normX = FreePlacementMath.clampNorm(normX,
+                FreePlacementMath.spanNorm(info.effectiveSpanX(), layout.getCountX()));
+        info.normY = FreePlacementMath.clampNorm(normY,
+                FreePlacementMath.spanNorm(info.effectiveSpanY(), layout.getCountY()));
+        info.cellX = FreePlacementMath.approxCell(info.normX, layout.getCountX());
+        info.cellY = FreePlacementMath.approxCell(info.normY, layout.getCountY());
+        info.subCellX = 0;
+        info.subCellY = 0;
+        if (view.getLayoutParams() instanceof CellLayoutLayoutParams lp) {
+            lp.setCellX(info.cellX);
+            lp.setCellY(info.cellY);
+            lp.setTmpCellX(info.cellX);
+            lp.setTmpCellY(info.cellY);
+            lp.setSubCellX(0);
+            lp.setSubCellY(0);
+            lp.setTmpSubCellX(0);
+            lp.setTmpSubCellY(0);
+            lp.setNormX(info.normX);
+            lp.setNormY(info.normY);
+        }
+        layout.requestLayout();
+        mLauncher.getModelWriter().modifyItemInDatabase(info, CONTAINER_DESKTOP,
+                getCellLayoutId(layout), info.cellX, info.cellY, info.spanX, info.spanY);
+    }
 
 
     @Override
@@ -2338,20 +2541,56 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                 }
 
                 CellPos originalPresenterPos = getCellPosMapper().mapModelToPresenter(item);
+                // Note: mTargetCell here is still the nearest whole cell; the subgrid
+                // offset is only decided by performReorder below, so also require the
+                // drag center to snap back to the item's original half-cell position.
+                int[] originalHalf = new int[2];
+                boolean snapsToOriginalHalf = !dropTargetLayout.computeSubgridHalfTarget(
+                        (int) mDragViewVisualCenter[0], (int) mDragViewVisualCenter[1],
+                        spanX, spanY, originalHalf)
+                        || (originalHalf[0] == 2 * item.cellX + item.subCellX
+                        && originalHalf[1] == 2 * item.cellY + item.subCellY);
                 droppedOnOriginalCell = originalPresenterPos.screenId == screenId
                         && item.container == container
                         && originalPresenterPos.cellX == mTargetCell[0]
-                        && originalPresenterPos.cellY == mTargetCell[1];
+                        && originalPresenterPos.cellY == mTargetCell[1]
+                        && snapsToOriginalHalf;
                 droppedOnOriginalCellDuringTransition = droppedOnOriginalCell && mIsSwitchingState;
 
                 // When quickly moving an item, a user may accidentally rearrange their
                 // workspace. So instead we move the icon back safely to its original position.
+                int[] dropHalf = new int[2];
+                boolean subgridSpotVacant = dropTargetLayout.computeSubgridHalfTarget(
+                        (int) mDragViewVisualCenter[0], (int) mDragViewVisualCenter[1],
+                        spanX, spanY, dropHalf)
+                        && dropTargetLayout.isSubgridRegionVacant(dropHalf[0], dropHalf[1],
+                        spanX, spanY, cell);
                 boolean returnToOriginalCellToPreventShuffling = !isFinishedSwitchingState()
-                        && !droppedOnOriginalCellDuringTransition && !dropTargetLayout
+                        && !droppedOnOriginalCellDuringTransition && !subgridSpotVacant
+                        && !dropTargetLayout
                         .isRegionVacant(mTargetCell[0], mTargetCell[1], spanX, spanY);
                 int[] resultSpan = new int[2];
-                if (returnToOriginalCellToPreventShuffling) {
+                // Free placement: drop at the continuous snapped position,
+                // no reorder pushing and overlap allowed.
+                boolean freeDrop = container == CONTAINER_DESKTOP
+                        && dropTargetLayout.computeFreeTarget(
+                                (int) mDragViewVisualCenter[0],
+                                (int) mDragViewVisualCenter[1], item.effectiveSpanX(),
+                                item.effectiveSpanY(), cell,
+                                mFreeTarget, mFreeGuides);
+                dropTargetLayout.clearFreeGuides();
+                if (freeDrop) {
+                    mTargetCell[0] = FreePlacementMath.approxCell(mFreeTarget[0],
+                            dropTargetLayout.getCountX());
+                    mTargetCell[1] = FreePlacementMath.approxCell(mFreeTarget[1],
+                            dropTargetLayout.getCountY());
+                    mTargetCell[2] = mTargetCell[3] = 0;
+                    resultSpan[0] = spanX;
+                    resultSpan[1] = spanY;
+                    dropTargetLayout.revertTempState();
+                } else if (returnToOriginalCellToPreventShuffling) {
                     mTargetCell[0] = mTargetCell[1] = -1;
+                    mTargetCell[2] = mTargetCell[3] = 0;
                 } else {
                     mTargetCell = dropTargetLayout.performReorder((int) mDragViewVisualCenter[0],
                             (int) mDragViewVisualCenter[1], minSpanX, minSpanY, spanX, spanY,
@@ -2381,6 +2620,18 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                         snappedToNewPage = true;
                     }
                     final ItemInfo info = (ItemInfo) cell.getTag();
+                    info.subCellX = container == CONTAINER_DESKTOP ? mTargetCell[2] : 0;
+                    info.subCellY = container == CONTAINER_DESKTOP ? mTargetCell[3] : 0;
+                    if (freeDrop) {
+                        info.normX = mFreeTarget[0];
+                        info.normY = mFreeTarget[1];
+                        info.subCellX = 0;
+                        info.subCellY = 0;
+                    } else {
+                        // A whole/half-cell drop (or hotseat) ends free placement.
+                        info.normX = -1f;
+                        info.normY = -1f;
+                    }
                     if (hasMovedLayouts) {
                         // Reparent the view
                         CellLayout parentCell = getParentCellLayoutForView(cell);
@@ -2401,6 +2652,12 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                     lp.setCellX(mTargetCell[0]);
                     lp.setTmpCellY(mTargetCell[1]);
                     lp.setCellY(mTargetCell[1]);
+                    lp.setSubCellX(info.subCellX);
+                    lp.setSubCellY(info.subCellY);
+                    lp.setTmpSubCellX(info.subCellX);
+                    lp.setTmpSubCellY(info.subCellY);
+                    lp.setNormX(info.normX);
+                    lp.setNormY(info.normY);
                     lp.cellHSpan = item.spanX;
                     lp.cellVSpan = item.spanY;
                     lp.isLockedToGrid = true;
@@ -2427,6 +2684,8 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                     CellLayoutLayoutParams lp = (CellLayoutLayoutParams) cell.getLayoutParams();
                     mTargetCell[0] = lp.getCellX();
                     mTargetCell[1] = lp.getCellY();
+                    mTargetCell[2] = lp.getSubCellX();
+                    mTargetCell[3] = lp.getSubCellY();
                     // The cell can be detached from the workspace while the drag is in
                     // progress (e.g. if the workspace rebound mid-drag); there is no
                     // parent layout left to mark as occupied in that case.
@@ -2636,6 +2895,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
 
     void setCurrentDropLayout(CellLayout layout) {
         if (mDragTargetLayout != null) {
+            mDragTargetLayout.clearFreeGuides();
             mDragTargetLayout.revertTempState();
             mDragTargetLayout.onDragExit();
         }
@@ -2788,6 +3048,17 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                     mDragTargetLayout, mTargetCell);
             int reorderX = mTargetCell[0];
             int reorderY = mTargetCell[1];
+            // Subgrid: track the half-cell target so moving within a whole cell still
+            // updates the drop outline, and treat a free half-cell spot as unoccupied
+            // (no reorder pushing needed).
+            int[] dragHalf = new int[2];
+            boolean hasSubgridTarget = mDragTargetLayout.computeSubgridHalfTarget(
+                    (int) mDragViewVisualCenter[0], (int) mDragViewVisualCenter[1],
+                    item.spanX, item.spanY, dragHalf);
+            if (hasSubgridTarget) {
+                reorderX = dragHalf[0];
+                reorderY = dragHalf[1];
+            }
 
             setCurrentDropOverCell(mTargetCell[0], mTargetCell[1]);
 
@@ -2796,9 +3067,35 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
 
             manageFolderFeedback(targetCellDistance, d);
 
+            if (mDragTargetLayout.computeFreeTarget(
+                    (int) mDragViewVisualCenter[0], (int) mDragViewVisualCenter[1],
+                    item.effectiveSpanX(), item.effectiveSpanY(), child, mFreeTarget, mFreeGuides)) {
+                // Gridless free mode: continuous position, item/workspace
+                // snapping only; no cell outline, no reorder pushing -- also
+                // while a folder creation/addition is pending (folder
+                // feedback itself is drawn on the target icon).
+                mReorderAlarm.cancelAlarm();
+                mDragTargetLayout.revertTempState();
+                if (mDragMode == DRAG_MODE_CREATE_FOLDER
+                        || mDragMode == DRAG_MODE_ADD_TO_FOLDER) {
+                    mDragTargetLayout.clearFreeGuides();
+                    mDragTargetLayout.clearDragOutlines();
+                } else {
+                    mDragTargetLayout.setFreeGuides(mFreeGuides[0], mFreeGuides[1]);
+                    mDragTargetLayout.visualizeFreeDropLocation(mFreeTarget[0], mFreeTarget[1],
+                            item.effectiveSpanX(), item.effectiveSpanY());
+                }
+                return;
+            }
+            mDragTargetLayout.clearFreeGuides();
+
             boolean nearestDropOccupied = mDragTargetLayout.isNearestDropLocationOccupied((int)
                             mDragViewVisualCenter[0], (int) mDragViewVisualCenter[1], item.spanX,
                     item.spanY, child, mTargetCell);
+            if (hasSubgridTarget && mDragTargetLayout.isSubgridRegionVacant(dragHalf[0],
+                    dragHalf[1], item.spanX, item.spanY, child)) {
+                nearestDropOccupied = false;
+            }
 
             manageReorderOnDragOver(d, targetCellDistance, nearestDropOccupied, minSpanX, minSpanY,
                     reorderX, reorderY);
@@ -2822,8 +3119,8 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             mDragTargetLayout.performReorder((int) mDragViewVisualCenter[0],
                     (int) mDragViewVisualCenter[1], minSpanX, minSpanY, item.spanX, item.spanY,
                     child, mTargetCell, span, CellLayout.MODE_SHOW_REORDER_HINT);
-            mDragTargetLayout.visualizeDropLocation(mTargetCell[0], mTargetCell[1], span[0],
-                    span[1], d);
+            mDragTargetLayout.visualizeDropLocation(mTargetCell[0], mTargetCell[1],
+                    mTargetCell[2], mTargetCell[3], span[0], span[1], d);
             nearestDropOccupied = mDragTargetLayout.isNearestDropLocationOccupied((int)
                             mDragViewVisualCenter[0], (int) mDragViewVisualCenter[1], item.spanX,
                     item.spanY, child, mTargetCell);
@@ -2961,6 +3258,34 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                 return layout;
             }
         }
+
+        // Nova-parity: the workspace no longer shrinks during drag, so neighbouring
+        // pages never peek on screen and the check above cannot fire. Hovering the
+        // dragged item against the left/right screen edge counts as hovering the
+        // neighbouring page on that side; SpringLoadedDragController's alarm then
+        // snaps to it after the usual hover delay.
+        float edgeZonePx = EDGE_HOVER_ZONE_DP * getResources().getDisplayMetrics().density;
+        float extremeLeftX = Math.min(d.x, centerX);
+        float extremeRightX = Math.max(d.x, centerX);
+        boolean hoverLeftEdge = extremeLeftX <= edgeZonePx;
+        boolean hoverRightEdge = extremeRightX >= getWidth() - edgeZonePx;
+        if (hoverLeftEdge || hoverRightEdge) {
+            CellLayout current = (CellLayout) getPageAt(nextPage);
+            if (current != null) {
+                int currentCenterX = (current.getLeft() + current.getRight()) / 2;
+                for (int pageIndex : pageIndexesToVerify) {
+                    if (pageIndex < 0 || pageIndex >= getPageCount()) {
+                        continue;
+                    }
+                    CellLayout candidate = (CellLayout) getChildAt(pageIndex);
+                    int candidateCenterX = (candidate.getLeft() + candidate.getRight()) / 2;
+                    if ((hoverLeftEdge && candidateCenterX < currentCenterX)
+                            || (hoverRightEdge && candidateCenterX > currentCenterX)) {
+                        return candidate;
+                    }
+                }
+            }
+        }
         return null;
     }
 
@@ -3086,7 +3411,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             }
 
             mDragTargetLayout.visualizeDropLocation(mTargetCell[0], mTargetCell[1],
-                    resultSpan[0], resultSpan[1], dragObject);
+                    mTargetCell[2], mTargetCell[3], resultSpan[0], resultSpan[1], dragObject);
         }
     }
 
@@ -3151,7 +3476,24 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
 
             final ItemInfo item = d.dragInfo;
             boolean updateWidgetSize = false;
-            if (findNearestVacantCell) {
+            boolean freeExternalDrop = findNearestVacantCell
+                    && container == CONTAINER_DESKTOP
+                    && cellLayout.computeFreeTarget((int) mDragViewVisualCenter[0],
+                            (int) mDragViewVisualCenter[1], info.effectiveSpanX(), info.effectiveSpanY(), null,
+                            mFreeTarget, mFreeGuides);
+            cellLayout.clearFreeGuides();
+            if (freeExternalDrop) {
+                mTargetCell[0] = FreePlacementMath.approxCell(mFreeTarget[0],
+                        cellLayout.getCountX());
+                mTargetCell[1] = FreePlacementMath.approxCell(mFreeTarget[1],
+                        cellLayout.getCountY());
+                mTargetCell[2] = mTargetCell[3] = 0;
+                item.normX = mFreeTarget[0];
+                item.normY = mFreeTarget[1];
+                item.subCellX = 0;
+                item.subCellY = 0;
+                cellLayout.revertTempState();
+            } else if (findNearestVacantCell) {
                 int minSpanX = item.spanX;
                 int minSpanY = item.spanY;
                 if (item.minSpanX > 0 && item.minSpanY > 0) {
@@ -3168,6 +3510,8 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                 }
                 item.spanX = resultSpan[0];
                 item.spanY = resultSpan[1];
+                item.subCellX = container == CONTAINER_DESKTOP ? mTargetCell[2] : 0;
+                item.subCellY = container == CONTAINER_DESKTOP ? mTargetCell[3] : 0;
             }
 
             Runnable onAnimationCompleteRunnable = new Runnable() {
@@ -3194,7 +3538,8 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                     ((PendingAddWidgetInfo) pendingInfo).boundWidget : null;
 
             if (finalView != null && updateWidgetSize) {
-                WidgetSizes.updateWidgetSizeRanges(finalView, mLauncher, item.spanX, item.spanY);
+                WidgetSizes.updateWidgetSizeRanges(finalView, mLauncher, item.effectiveSpanX(),
+                    item.effectiveSpanY());
             }
 
             int animationStyle = ANIMATE_INTO_POSITION_AND_DISAPPEAR;
@@ -3229,13 +3574,46 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                 }
             }
 
-            if (touchXY != null) {
+            boolean freeAllAppsDrop = touchXY != null
+                    && container == CONTAINER_DESKTOP
+                    && cellLayout.computeFreeTarget((int) mDragViewVisualCenter[0],
+                            (int) mDragViewVisualCenter[1], info.effectiveSpanX(), info.effectiveSpanY(), view,
+                            mFreeTarget, mFreeGuides);
+            cellLayout.clearFreeGuides();
+            if (freeAllAppsDrop) {
+                mTargetCell[0] = FreePlacementMath.approxCell(mFreeTarget[0],
+                        cellLayout.getCountX());
+                mTargetCell[1] = FreePlacementMath.approxCell(mFreeTarget[1],
+                        cellLayout.getCountY());
+                mTargetCell[2] = mTargetCell[3] = 0;
+                info.normX = mFreeTarget[0];
+                info.normY = mFreeTarget[1];
+                cellLayout.revertTempState();
+            } else if (touchXY != null) {
                 // when dragging and dropping, just find the closest free spot
                 mTargetCell = cellLayout.performReorder((int) mDragViewVisualCenter[0],
                         (int) mDragViewVisualCenter[1], 1, 1, 1, 1,
                         null, mTargetCell, null, CellLayout.MODE_ON_DROP_EXTERNAL);
+                info.normX = -1f;
+                info.normY = -1f;
+            } else if (container == CONTAINER_DESKTOP && cellLayout.isFreePlacementEnabled()) {
+                float[] pos = cellLayout.findFreeNormPosition(info.spanX, info.spanY);
+                info.normX = pos[0];
+                info.normY = pos[1];
+                mTargetCell[0] = FreePlacementMath.approxCell(pos[0], cellLayout.getCountX());
+                mTargetCell[1] = FreePlacementMath.approxCell(pos[1], cellLayout.getCountY());
+                mTargetCell[2] = mTargetCell[3] = 0;
             } else {
                 cellLayout.findCellForSpan(mTargetCell, 1, 1);
+                mTargetCell[2] = mTargetCell[3] = 0;
+                info.normX = -1f;
+                info.normY = -1f;
+            }
+            info.subCellX = container == CONTAINER_DESKTOP ? mTargetCell[2] : 0;
+            info.subCellY = container == CONTAINER_DESKTOP ? mTargetCell[3] : 0;
+            if (freeAllAppsDrop || info.hasFreePosition()) {
+                info.subCellX = 0;
+                info.subCellY = 0;
             }
             // Add the item to DB before adding to screen ensures that the container and other
             // values of the info is properly updated.
@@ -3294,7 +3672,13 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         int spanX = info.spanX;
         int spanY = info.spanY;
 
-        Rect r = estimateItemPosition(layout, targetCell[0], targetCell[1], spanX, spanY);
+        Rect r = new Rect();
+        if (info.hasFreePosition()) {
+            layout.freeToRect(info.normX, info.normY, spanX, spanY, r);
+        } else {
+            layout.cellToRect(targetCell[0], targetCell[1], info.subCellX, info.subCellY,
+                    spanX, spanY, r);
+        }
         if (info.itemType == LauncherSettings.Favorites.ITEM_TYPE_APPWIDGET) {
             DeviceProfile profile = mLauncher.getDeviceProfile();
             if (finalView instanceof NavigableAppWidgetHostView) {
@@ -3428,8 +3812,15 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
     @Thunk
     int[] findNearestArea(int pixelX, int pixelY,
                           int spanX, int spanY, CellLayout layout, int[] recycle) {
-        return layout.findNearestAreaIgnoreOccupied(
+        int[] result = layout.findNearestAreaIgnoreOccupied(
                 pixelX, pixelY, spanX, spanY, recycle);
+        // Whole-cell nearest area carries no subgrid offset; clear any stale value
+        // from a previous drag so it cannot leak into a later drop. performReorder
+        // overwrites these when it decides the final position.
+        if (result.length >= 4) {
+            result[2] = result[3] = 0;
+        }
+        return result;
     }
 
     void setup(DragController dragController) {
@@ -3904,8 +4295,11 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             int container = mLauncher.isHotseatLayout(cl) ? CONTAINER_HOTSEAT : CONTAINER_DESKTOP;
             CellPos pos = getCellPosMapper().mapPresenterToModel(
                     lp.getCellX(), lp.getCellY(), getCellLayoutId(cl), container);
-            return new CellInfo(view,
+            CellInfo cellInfo = new CellInfo(view,
                     pos.screenId, container, pos.cellX, pos.cellY, lp.cellHSpan, lp.cellVSpan);
+            cellInfo.subCellX = lp.getSubCellX();
+            cellInfo.subCellY = lp.getSubCellY();
+            return cellInfo;
         }
         return null;
     }

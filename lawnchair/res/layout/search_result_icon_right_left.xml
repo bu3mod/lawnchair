@@ -13,7 +13,7 @@
         android:layout_width="@dimen/search_row_files_preview_width"
         android:layout_height="@dimen/search_row_files_preview_height"
         android:layout_marginStart="8dp"
-        android:drawableTint="?android:textColorPrimary"
+        android:drawableTint="#DE000000"
         android:ellipsize="end"
         launcher:iconDisplay="search_result_small"
         launcher:layoutHorizontal="true"
@@ -25,7 +25,7 @@
         android:layout_width="@dimen/search_row_medium_icon_size"
         android:layout_height="@dimen/search_row_medium_icon_size"
         android:layout_marginStart="8dp"
-        android:drawableTint="?android:textColorPrimary"
+        android:drawableTint="#DE000000"
         android:ellipsize="end"
         launcher:iconDisplay="search_result_small"
         launcher:layoutHorizontal="true"
@@ -56,7 +56,7 @@
             android:paddingEnd="4dp"
             android:singleLine="true"
             android:textAlignment="viewStart"
-            android:textColor="?android:textColorPrimary"
+            android:textColor="#DE000000"
             android:textSize="@dimen/search_result_hero_title_size" />
 
         <TextView
@@ -66,7 +66,7 @@
             android:gravity="start|center"
             android:maxLines="1"
             android:text="•"
-            android:textColor="?android:textColorPrimary"
+            android:textColor="#DE000000"
             android:textSize="@dimen/search_result_hero_subtitle_size"
             android:visibility="gone" />
 
@@ -78,7 +78,7 @@
             android:maxLines="1"
             android:paddingStart="4dp"
             android:singleLine="true"
-            android:textColor="?android:textColorSecondary"
+            android:textColor="#99000000"
             android:textSize="@dimen/search_result_hero_subtitle_size" />
     </LinearLayout>
 
@@ -96,7 +96,7 @@
             android:background="@drawable/pill_ripple"
             android:layout_width="@dimen/search_row_medium_icon_size"
             android:layout_height="@dimen/search_row_medium_icon_size"
-            android:drawableTint="?android:textColorPrimary"
+            android:drawableTint="#DE000000"
             android:ellipsize="end"
             android:clickable="true"
             launcher:iconDisplay="search_result_small"
@@ -111,7 +111,7 @@
             android:layout_marginLeft="@dimen/search_result_padding_medium"
             android:layout_width="@dimen/search_row_medium_icon_size"
             android:layout_height="@dimen/search_row_medium_icon_size"
-            android:drawableTint="?android:textColorPrimary"
+            android:drawableTint="#DE000000"
             android:ellipsize="end"
             android:clickable="true"
             launcher:iconDisplay="search_result_small"

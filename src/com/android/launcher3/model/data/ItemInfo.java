@@ -138,6 +138,47 @@ public class ItemInfo {
     public int cellY = -1;
 
     /**
+     * Sub-grid (half-cell) X offset within {@link #cellX}: 0 or 1. 1 means the item is
+     * shifted half a cell to the right, straddling {@code cellX} and {@code cellX + 1}.
+     * Only meaningful for desktop items; always 0 elsewhere.
+     */
+    public int subCellX = 0;
+
+    /** Sub-grid (half-cell) Y offset within {@link #cellY}: 0 or 1. See {@link #subCellX}. */
+    public int subCellY = 0;
+
+    /**
+     * Gridless free X position: the item left edge as a fraction (0..1) of
+     * the workspace width extent, independent of grid column count.
+     * -1 means not free-placed; the item then uses cell/sub-cell. Desktop only.
+     */
+    public float normX = -1f;
+
+    /** Gridless free Y position (0..1 of workspace height). See {@link #normX}. */
+    public float normY = -1f;
+
+    /** Whether this item is free-placed (continuous position). */
+    public boolean hasFreePosition() {
+        return normX >= 0f && normY >= 0f;
+    }
+
+    /** Effective normalized left edge, free or cell/sub-cell derived. */
+    public float effectiveNormX(int countX) {
+        if (normX >= 0f) {
+            return normX;
+        }
+        return countX > 0 ? (cellX + subCellX / 2f) / countX : 0f;
+    }
+
+    /** Effective normalized top edge, free or cell/sub-cell derived. */
+    public float effectiveNormY(int countY) {
+        if (normY >= 0f) {
+            return normY;
+        }
+        return countY > 0 ? (cellY + subCellY / 2f) / countY : 0f;
+    }
+
+    /**
      * Indicates the X cell span.
      */
     public int spanX = 1;
@@ -146,6 +187,25 @@ public class ItemInfo {
      * Indicates the Y cell span.
      */
     public int spanY = 1;
+
+    /**
+     * Sub-grid (half-cell) X span adjustment: 0 or 1. Effective span is
+     * {@code spanX - subSpanX / 2f}; spanX is its ceiling and stays >= 1.
+     */
+    public int subSpanX = 0;
+
+    /** Sub-grid (half-cell) Y span adjustment. See {@link #subSpanX}. */
+    public int subSpanY = 0;
+
+    /** Effective X span in cells, in half-cell steps (e.g. 2.5). */
+    public float effectiveSpanX() {
+        return spanX - Math.max(0, Math.min(1, subSpanX)) / 2f;
+    }
+
+    /** Effective Y span in cells, in half-cell steps. */
+    public float effectiveSpanY() {
+        return spanY - Math.max(0, Math.min(1, subSpanY)) / 2f;
+    }
 
     /**
      * Indicates the minimum X cell span.
@@ -210,8 +270,14 @@ public class ItemInfo {
         title = info.title;
         cellX = info.cellX;
         cellY = info.cellY;
+        subCellX = info.subCellX;
+        subCellY = info.subCellY;
+        normX = info.normX;
+        normY = info.normY;
         spanX = info.spanX;
         spanY = info.spanY;
+        subSpanX = info.subSpanX;
+        subSpanY = info.subSpanY;
         minSpanX = info.minSpanX;
         minSpanY = info.minSpanY;
         rank = info.rank;
@@ -264,8 +330,16 @@ public class ItemInfo {
                 .put(LauncherSettings.Favorites.SCREEN, screenId)
                 .put(LauncherSettings.Favorites.CELLX, cellX)
                 .put(LauncherSettings.Favorites.CELLY, cellY)
+                .put(LauncherSettings.Favorites.SUBCELLX, subCellX)
+                .put(LauncherSettings.Favorites.SUBCELLY, subCellY)
+                .put(LauncherSettings.Favorites.NORMX, normX)
+                .put(LauncherSettings.Favorites.NORMY, normY)
+                .put(LauncherSettings.Favorites.FREEX, -1f)
+                .put(LauncherSettings.Favorites.FREEY, -1f)
                 .put(LauncherSettings.Favorites.SPANX, spanX)
                 .put(LauncherSettings.Favorites.SPANY, spanY)
+                .put(LauncherSettings.Favorites.SUBSPANX, subSpanX)
+                .put(LauncherSettings.Favorites.SUBSPANY, subSpanY)
                 .put(LauncherSettings.Favorites.RANK, rank);
     }
 
@@ -275,8 +349,24 @@ public class ItemInfo {
         screenId = values.getAsInteger(LauncherSettings.Favorites.SCREEN);
         cellX = values.getAsInteger(LauncherSettings.Favorites.CELLX);
         cellY = values.getAsInteger(LauncherSettings.Favorites.CELLY);
+        // Null-safe: values built from pre-subgrid backups may not carry these columns.
+        Integer subX = values.getAsInteger(LauncherSettings.Favorites.SUBCELLX);
+        Integer subY = values.getAsInteger(LauncherSettings.Favorites.SUBCELLY);
+        subCellX = subX == null ? 0 : Math.max(0, Math.min(1, subX));
+        subCellY = subY == null ? 0 : Math.max(0, Math.min(1, subY));
+        // Null-safe: values built from older backups lack these columns.
+        // Legacy v3 freeX/freeY (fractional cells) are converted by the loader,
+        // which knows the grid counts; here only normalized values are read.
+        Float fx = values.getAsFloat(LauncherSettings.Favorites.NORMX);
+        Float fy = values.getAsFloat(LauncherSettings.Favorites.NORMY);
+        normX = fx == null ? -1f : fx;
+        normY = fy == null ? -1f : fy;
         spanX = values.getAsInteger(LauncherSettings.Favorites.SPANX);
         spanY = values.getAsInteger(LauncherSettings.Favorites.SPANY);
+        Integer subSpanXValue = values.getAsInteger(LauncherSettings.Favorites.SUBSPANX);
+        Integer subSpanYValue = values.getAsInteger(LauncherSettings.Favorites.SUBSPANY);
+        subSpanX = subSpanXValue == null ? 0 : Math.max(0, Math.min(1, subSpanXValue));
+        subSpanY = subSpanYValue == null ? 0 : Math.max(0, Math.min(1, subSpanYValue));
         rank = values.getAsInteger(LauncherSettings.Favorites.RANK);
     }
 
@@ -307,7 +397,9 @@ public class ItemInfo {
                 + " targetComponent=" + getTargetComponent()
                 + " screen=" + screenId
                 + " cell(" + cellX + "," + cellY + ")"
-                + " span(" + spanX + "," + spanY + ")"
+                + " subCell(" + subCellX + "," + subCellY + ")"
+                + " norm(" + normX + "," + normY + ")"
+                + " span(" + effectiveSpanX() + "," + effectiveSpanY() + ")"
                 + " minSpan(" + minSpanX + "," + minSpanY + ")"
                 + " rank=" + rank
                 + " user=" + user

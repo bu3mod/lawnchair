@@ -66,9 +66,9 @@ class ViewCluster(
             .mapNotNull { v -> config.map[v] }
             .forEach { cs ->
                 val left = cs.cellX
-                val right = cs.cellX + cs.spanX
+                val right = cs.cellX + cs.spanX + cs.subCellX
                 val top = cs.cellY
-                val bottom = cs.cellY + cs.spanY
+                val bottom = cs.cellY + cs.spanY + cs.subCellY
                 when (which) {
                     LEFT ->
                         for (j in top until bottom) {
@@ -100,9 +100,9 @@ class ViewCluster(
     fun isViewTouchingEdge(v: View?, whichEdge: Int): Boolean {
         val cs = config.map[v] ?: return false
         val left = cs.cellX
-        val right = cs.cellX + cs.spanX
+        val right = cs.cellX + cs.spanX + cs.subCellX
         val top = cs.cellY
-        val bottom = cs.cellY + cs.spanY
+        val bottom = cs.cellY + cs.spanY + cs.subCellY
         if ((dirtyEdges and whichEdge) == whichEdge) {
             computeEdge(whichEdge)
             dirtyEdges = dirtyEdges and whichEdge.inv()
@@ -139,6 +139,9 @@ class ViewCluster(
                     BOTTOM -> c.cellY += delta
                     else -> c.cellY += delta
                 }
+                // Pushed items land on whole cells.
+                c.subCellX = 0
+                c.subCellY = 0
             }
         resetEdges()
     }

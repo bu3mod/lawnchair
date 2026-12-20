@@ -39,6 +39,29 @@ public class CellLayoutLayoutParams extends ViewGroup.MarginLayoutParams {
 
     private int mTmpCellY;
 
+    /** Sub-grid (half-cell) X offset within the cell: 0 or 1. */
+    private int mSubCellX;
+
+    /** Sub-grid (half-cell) Y offset within the cell: 0 or 1. */
+    private int mSubCellY;
+
+    private int mTmpSubCellX;
+
+    private int mTmpSubCellY;
+
+    /** Sub-grid (half-cell) span adjustment: 0 or 1 = half a cell narrower. */
+    private int mSubSpanX;
+
+    private int mSubSpanY;
+
+    /**
+     * Gridless free position normalized to the workspace (0..1); -1 = not free.
+     * When set, it overrides cell/sub-cell coordinates for layout.
+     */
+    private float mNormX = -1f;
+
+    private float mNormY = -1f;
+
     /**
      * Indicates that the temporary coordinates should be used to layout the items
      */
@@ -97,6 +120,14 @@ public class CellLayoutLayoutParams extends ViewGroup.MarginLayoutParams {
         this.cellVSpan = source.cellVSpan;
         this.mTmpCellX = source.getTmpCellX();
         this.mTmpCellY = source.getTmpCellY();
+        this.mSubCellX = source.getSubCellX();
+        this.mSubCellY = source.getSubCellY();
+        this.mTmpSubCellX = source.getTmpSubCellX();
+        this.mTmpSubCellY = source.getTmpSubCellY();
+        this.mSubSpanX = source.getSubSpanX();
+        this.mSubSpanY = source.getSubSpanY();
+        this.mNormX = source.getNormX();
+        this.mNormY = source.getNormY();
         this.useTmpCoords = source.useTmpCoords;
     }
 
@@ -133,21 +164,44 @@ public class CellLayoutLayoutParams extends ViewGroup.MarginLayoutParams {
             final int myCellVSpan = cellVSpan;
             int myCellX = useTmpCoords ? getTmpCellX() : getCellX();
             int myCellY = useTmpCoords ? getTmpCellY() : getCellY();
+            int mySubCellX = useTmpCoords ? getTmpSubCellX() : getSubCellX();
+            int mySubCellY = useTmpCoords ? getTmpSubCellY() : getSubCellY();
 
             if (invertHorizontally) {
-                myCellX = colCount - myCellX - cellHSpan;
+                // Mirror in half-cell coordinates, accounting for a possible
+                // half-cell span adjustment.
+                int halfX = 2 * colCount - (2 * myCellX + mySubCellX)
+                        - (2 * cellHSpan - mSubSpanX);
+                myCellX = Math.floorDiv(halfX, 2);
+                mySubCellX = Math.floorMod(halfX, 2);
             }
 
-            int hBorderSpacing = (myCellHSpan - 1) * borderSpace.x;
-            int vBorderSpacing = (myCellVSpan - 1) * borderSpace.y;
-
-            float myCellWidth = ((myCellHSpan * cellWidth) + hBorderSpacing) / cellScaleX;
-            float myCellHeight = ((myCellVSpan * cellHeight) + vBorderSpacing) / cellScaleY;
+            // Effective spans in half-cell steps: a subSpan of 1 makes the
+            // item half a cell narrower than its ceiling span.
+            float effSpanX = myCellHSpan - mSubSpanX / 2f;
+            float effSpanY = myCellVSpan - mSubSpanY / 2f;
+            float myCellWidth = (effSpanX * (cellWidth + borderSpace.x) - borderSpace.x)
+                    / cellScaleX;
+            float myCellHeight = (effSpanY * (cellHeight + borderSpace.y) - borderSpace.y)
+                    / cellScaleY;
 
             width = Math.round(myCellWidth) - leftMargin - rightMargin;
             height = Math.round(myCellHeight) - topMargin - bottomMargin;
-            x = leftMargin + (myCellX * cellWidth) + (myCellX * borderSpace.x);
-            y = topMargin + (myCellY * cellHeight) + (myCellY * borderSpace.y);
+            boolean useFree = mNormX >= 0f && mNormY >= 0f
+                    && (!useTmpCoords
+                            || (getTmpCellX() == getCellX() && getTmpCellY() == getCellY()));
+            if (useFree) {
+                // Normalized to the workspace extent: independent of grid counts.
+                float spanNormX = colCount > 0 ? effSpanX / colCount : 0f;
+                float normX = invertHorizontally ? 1f - mNormX - spanNormX : mNormX;
+                x = leftMargin + Math.round(normX * colCount * (cellWidth + borderSpace.x));
+                y = topMargin + Math.round(mNormY * rowCount * (cellHeight + borderSpace.y));
+            } else {
+                x = leftMargin + (myCellX * cellWidth) + (myCellX * borderSpace.x)
+                        + mySubCellX * (cellWidth + borderSpace.x) / 2;
+                y = topMargin + (myCellY * cellHeight) + (myCellY * borderSpace.y)
+                        + mySubCellY * (cellHeight + borderSpace.y) / 2;
+            }
 
             if (inset != null) {
                 x += inset.left;
@@ -215,5 +269,103 @@ public class CellLayoutLayoutParams extends ViewGroup.MarginLayoutParams {
 
     public void setTmpCellY(int tmpCellY) {
         this.mTmpCellY = tmpCellY;
+    }
+
+    /** Sub-grid (half-cell) X offset within the cell: 0 or 1. */
+    public int getSubCellX() {
+        return mSubCellX;
+    }
+
+    public void setSubCellX(int subCellX) {
+        this.mSubCellX = Math.max(0, Math.min(1, subCellX));
+    }
+
+    /** Sub-grid (half-cell) Y offset within the cell: 0 or 1. */
+    public int getSubCellY() {
+        return mSubCellY;
+    }
+
+    public void setSubCellY(int subCellY) {
+        this.mSubCellY = Math.max(0, Math.min(1, subCellY));
+    }
+
+    public int getTmpSubCellX() {
+        return mTmpSubCellX;
+    }
+
+    public void setTmpSubCellX(int tmpSubCellX) {
+        this.mTmpSubCellX = Math.max(0, Math.min(1, tmpSubCellX));
+    }
+
+    public int getTmpSubCellY() {
+        return mTmpSubCellY;
+    }
+
+    public void setTmpSubCellY(int tmpSubCellY) {
+        this.mTmpSubCellY = Math.max(0, Math.min(1, tmpSubCellY));
+    }
+
+    /** Normalized free X (0..1), or -1 when not free-placed. */
+    public float getNormX() {
+        return mNormX;
+    }
+
+    public void setNormX(float normX) {
+        this.mNormX = normX;
+    }
+
+    /** Normalized free Y (0..1), or -1 when not free-placed. */
+    public float getNormY() {
+        return mNormY;
+    }
+
+    public void setNormY(float normY) {
+        this.mNormY = normY;
+    }
+
+    public int getSubSpanX() {
+        return mSubSpanX;
+    }
+
+    public void setSubSpanX(int subSpanX) {
+        this.mSubSpanX = Math.max(0, Math.min(1, subSpanX));
+    }
+
+    public int getSubSpanY() {
+        return mSubSpanY;
+    }
+
+    public void setSubSpanY(int subSpanY) {
+        this.mSubSpanY = Math.max(0, Math.min(1, subSpanY));
+    }
+
+    /** Effective horizontal span in cells, in half-cell steps. */
+    public float effectiveSpanX() {
+        return cellHSpan - mSubSpanX / 2f;
+    }
+
+    /** Effective vertical span in cells, in half-cell steps. */
+    public float effectiveSpanY() {
+        return cellVSpan - mSubSpanY / 2f;
+    }
+
+    public boolean hasFreePosition() {
+        return mNormX >= 0f && mNormY >= 0f;
+    }
+
+    /** Effective normalized left edge (free, or cell/sub-cell converted). */
+    public float effectiveNormX(int countX) {
+        if (mNormX >= 0f) {
+            return mNormX;
+        }
+        return countX > 0 ? (getCellX() + getSubCellX() / 2f) / countX : 0f;
+    }
+
+    /** Effective normalized top edge (free, or cell/sub-cell converted). */
+    public float effectiveNormY(int countY) {
+        if (mNormY >= 0f) {
+            return mNormY;
+        }
+        return countY > 0 ? (getCellY() + getSubCellY() / 2f) / countY : 0f;
     }
 }

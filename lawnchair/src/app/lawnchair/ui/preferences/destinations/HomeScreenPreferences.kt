@@ -177,12 +177,23 @@ fun HomeScreenPreferences(
         }
         val columns by prefs.workspaceColumns.getAdapter()
         val rows by prefs.workspaceRows.getAdapter()
+        val freePlacementAdapter = prefs2.freePlacement.getAdapter()
         PreferenceGroup(heading = stringResource(id = R.string.layout)) {
-            NavigationActionPreference(
-                label = stringResource(id = R.string.home_screen_grid),
-                destination = HomeScreenGrid,
-                subtitle = stringResource(id = R.string.x_by_y, columns, rows),
-            )
+            // Gridless free mode: grid settings do not exist while ON.
+            ExpandAndShrink(visible = !freePlacementAdapter.state.value) {
+                NavigationActionPreference(
+                    label = stringResource(id = R.string.home_screen_grid),
+                    destination = HomeScreenGrid,
+                    subtitle = stringResource(id = R.string.x_by_y, columns, rows),
+                )
+            }
+            ExpandAndShrink(visible = freePlacementAdapter.state.value) {
+                ClickablePreference(
+                    label = stringResource(id = R.string.grid_disabled_free_label),
+                    subtitle = stringResource(id = R.string.grid_disabled_free_description),
+                    onClick = {},
+                )
+            }
             SliderPreference(
                 label = stringResource(id = R.string.horizontal_padding_label),
                 adapter = prefs2.workspacePaddingHorizontalFactor.getAdapter(),
@@ -201,6 +212,18 @@ fun HomeScreenPreferences(
                 adapter = lockHomeScreenAdapter,
                 label = stringResource(id = R.string.home_screen_lock),
                 description = stringResource(id = R.string.home_screen_lock_description),
+            )
+            ExpandAndShrink(visible = !freePlacementAdapter.state.value) {
+                SwitchPreference(
+                    adapter = prefs2.subgridPositioning.getAdapter(),
+                    label = stringResource(id = R.string.subgrid_positioning_label),
+                    description = stringResource(id = R.string.subgrid_positioning_description),
+                )
+            }
+            SwitchPreference(
+                adapter = freePlacementAdapter,
+                label = stringResource(id = R.string.free_placement_label),
+                description = stringResource(id = R.string.free_placement_description),
             )
         }
         PreferenceGroup(heading = stringResource(id = R.string.popup_menu)) {

@@ -104,6 +104,43 @@ public class ModelWriter {
         item.cellX = modelPos.cellX;
         item.cellY = modelPos.cellY;
         item.screenId = modelPos.screenId;
+        if (container != Favorites.CONTAINER_DESKTOP) {
+            // Subgrid offsets only apply on the desktop; never carry them into the
+            // hotseat or a folder.
+            item.subCellX = 0;
+            item.subCellY = 0;
+            item.subSpanX = 0;
+            item.subSpanY = 0;
+            item.normX = -1f;
+            item.normY = -1f;
+        }
+    }
+
+    /** Legacy v3 fractional-cell mirror of normX, for downgrade to v3. */
+    private float legacyFreeX(ItemInfo item) {
+        if (item.normX < 0f) {
+            return -1f;
+        }
+        try {
+            int cols = app.lawnchair.preferences.PreferenceManager.getInstance(mContext)
+                    .getWorkspaceColumns().get();
+            return item.normX * Math.max(1, cols);
+        } catch (Exception e) {
+            return -1f;
+        }
+    }
+
+    private float legacyFreeY(ItemInfo item) {
+        if (item.normY < 0f) {
+            return -1f;
+        }
+        try {
+            int rows = app.lawnchair.preferences.PreferenceManager.getInstance(mContext)
+                    .getWorkspaceRows().get();
+            return item.normY * Math.max(1, rows);
+        } catch (Exception e) {
+            return -1f;
+        }
     }
 
     /**
@@ -191,6 +228,14 @@ public class ModelWriter {
                 .put(Favorites.CONTAINER, item.container)
                 .put(Favorites.CELLX, item.cellX)
                 .put(Favorites.CELLY, item.cellY)
+                .put(Favorites.SUBCELLX, item.subCellX)
+                .put(Favorites.SUBCELLY, item.subCellY)
+                .put(Favorites.SUBSPANX, item.subSpanX)
+                .put(Favorites.SUBSPANY, item.subSpanY)
+                .put(Favorites.NORMX, item.normX)
+                .put(Favorites.NORMY, item.normY)
+                .put(Favorites.FREEX, legacyFreeX(item))
+                .put(Favorites.FREEY, legacyFreeY(item))
                 .put(Favorites.RANK, item.rank)
                 .put(Favorites.SCREEN, item.screenId)));
     }
@@ -213,6 +258,14 @@ public class ModelWriter {
             values.put(Favorites.CONTAINER, item.container);
             values.put(Favorites.CELLX, item.cellX);
             values.put(Favorites.CELLY, item.cellY);
+            values.put(Favorites.SUBCELLX, item.subCellX);
+            values.put(Favorites.SUBCELLY, item.subCellY);
+            values.put(Favorites.SUBSPANX, item.subSpanX);
+            values.put(Favorites.SUBSPANY, item.subSpanY);
+            values.put(Favorites.NORMX, item.normX);
+            values.put(Favorites.NORMY, item.normY);
+            values.put(Favorites.FREEX, legacyFreeX(item));
+            values.put(Favorites.FREEY, legacyFreeY(item));
             values.put(Favorites.RANK, item.rank);
             values.put(Favorites.SCREEN, item.screenId);
 
@@ -334,6 +387,14 @@ public class ModelWriter {
                 .put(Favorites.CONTAINER, item.container)
                 .put(Favorites.CELLX, item.cellX)
                 .put(Favorites.CELLY, item.cellY)
+                .put(Favorites.SUBCELLX, item.subCellX)
+                .put(Favorites.SUBCELLY, item.subCellY)
+                .put(Favorites.SUBSPANX, item.subSpanX)
+                .put(Favorites.SUBSPANY, item.subSpanY)
+                .put(Favorites.NORMX, item.normX)
+                .put(Favorites.NORMY, item.normY)
+                .put(Favorites.FREEX, legacyFreeX(item))
+                .put(Favorites.FREEY, legacyFreeY(item))
                 .put(Favorites.RANK, item.rank)
                 .put(Favorites.SPANX, item.spanX)
                 .put(Favorites.SPANY, item.spanY)

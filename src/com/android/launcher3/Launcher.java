@@ -1427,6 +1427,16 @@ public class Launcher extends StatefulActivity<LauncherState>
                         true)) {
                     return;
                 }
+            } else if (layout != null && layout.isFreePlacementEnabled()) {
+                // Gridless mode: first visually free normalized position.
+                float[] pos = layout.findFreeNormPosition(1, 1);
+                info.normX = pos[0];
+                info.normY = pos[1];
+                cellXY[0] = com.android.launcher3.util.FreePlacementMath.approxCell(
+                        pos[0], layout.getCountX());
+                cellXY[1] = com.android.launcher3.util.FreePlacementMath.approxCell(
+                        pos[1], layout.getCountY());
+                foundCellSpan = true;
             } else {
                 foundCellSpan = layout.findCellForSpan(cellXY, 1, 1);
             }
@@ -1436,6 +1446,8 @@ public class Launcher extends StatefulActivity<LauncherState>
                 return;
             }
 
+            info.subCellX = args.subCellX;
+            info.subCellY = args.subCellY;
             getModelWriter().addItemToDatabase(info, container, screenId, cellXY[0], cellXY[1]);
             AnimatorSet anim = new AnimatorSet();
             anim.addListener(forEndCallback(() ->
@@ -1493,6 +1505,8 @@ public class Launcher extends StatefulActivity<LauncherState>
                         appWidgetId, appWidgetInfo.provider, appWidgetInfo, hostView);
         launcherInfo.spanX = itemInfo.spanX;
         launcherInfo.spanY = itemInfo.spanY;
+        launcherInfo.subCellX = itemInfo.subCellX;
+        launcherInfo.subCellY = itemInfo.subCellY;
         launcherInfo.minSpanX = itemInfo.minSpanX;
         launcherInfo.minSpanY = itemInfo.minSpanY;
         launcherInfo.user = appWidgetInfo.getProfile();
@@ -1518,11 +1532,12 @@ public class Launcher extends StatefulActivity<LauncherState>
                     presenterPos);
             // We always update widget size after re-inflating PendingAppWidgetHostView
             WidgetSizes.updateWidgetSizeRanges(
-                    reInflatedHostView, this, itemInfo.spanX, itemInfo.spanY);
+                    reInflatedHostView, this, itemInfo.effectiveSpanX(), itemInfo.effectiveSpanY());
             return;
         }
         if (updateWidgetSize) {
-            WidgetSizes.updateWidgetSizeRanges(hostView, this, itemInfo.spanX, itemInfo.spanY);
+            WidgetSizes.updateWidgetSizeRanges(hostView, this, itemInfo.effectiveSpanX(),
+                    itemInfo.effectiveSpanY());
         }
         if (itemInfo instanceof PendingAddWidgetInfo) {
             launcherInfo.sourceContainer = ((PendingAddWidgetInfo) itemInfo).sourceContainer;
@@ -1910,6 +1925,10 @@ public class Launcher extends StatefulActivity<LauncherState>
             info.screenId = modelPos.screenId;
             info.cellX = modelPos.cellX;
             info.cellY = modelPos.cellY;
+            if (cell.length >= 4) {
+                info.subCellX = cell[2];
+                info.subCellY = cell[3];
+            }
         }
         info.container = container;
         info.spanX = spanX;
@@ -1979,7 +1998,21 @@ public class Launcher extends StatefulActivity<LauncherState>
      */
     public FolderIcon addFolder(CellLayout layout, int container, final int screenId, int cellX,
             int cellY) {
+        return addFolder(layout, container, screenId, cellX, cellY, 0, 0);
+    }
+
+    public FolderIcon addFolder(CellLayout layout, int container, final int screenId, int cellX,
+            int cellY, int subCellX, int subCellY) {
+        return addFolder(layout, container, screenId, cellX, cellY, subCellX, subCellY, -1f, -1f);
+    }
+
+    public FolderIcon addFolder(CellLayout layout, int container, final int screenId, int cellX,
+            int cellY, int subCellX, int subCellY, float normX, float normY) {
         final FolderInfo folderInfo = new FolderInfo();
+        folderInfo.subCellX = subCellX;
+        folderInfo.subCellY = subCellY;
+        folderInfo.normX = normX;
+        folderInfo.normY = normY;
 
         // Update the model
         getModelWriter().addItemToDatabase(folderInfo, container, screenId, cellX, cellY);
@@ -1987,9 +2020,13 @@ public class Launcher extends StatefulActivity<LauncherState>
         // Create the view
         FolderIcon newFolder = (FolderIcon) mItemInflater.inflateItem(folderInfo, layout);
         mWorkspace.addInScreen(newFolder, folderInfo);
-        // Force measure the new folder icon
+        // Force measure the new folder icon. addInScreen can silently fail to
+        // attach the view (unknown screen, out-of-grid cell); crashing here
+        // would abort folder creation after the folder row was already written.
         CellLayout parent = mWorkspace.getParentCellLayoutForView(newFolder);
-        parent.getShortcutsAndWidgets().measureChild(newFolder);
+        if (parent != null) {
+            parent.getShortcutsAndWidgets().measureChild(newFolder);
+        }
         return newFolder;
     }
 
@@ -3004,8 +3041,8 @@ public class Launcher extends StatefulActivity<LauncherState>
      * @return a stream of supported system shortcuts.
      */
     public Stream<SystemShortcut.Factory> getSupportedShortcuts(int container) {
-        if (enableLongPressRemoveShortcut()
-                && (container == CONTAINER_DESKTOP || container == CONTAINER_HOTSEAT)) {
+        // Nova-parity v9: long-press remove always available (no drag drop targets).
+        if (container == CONTAINER_DESKTOP || container == CONTAINER_HOTSEAT) {
             return Stream.of(APP_INFO, WIDGETS, INSTALL, REMOVE);
         }
         return Stream.of(APP_INFO, WIDGETS, INSTALL);

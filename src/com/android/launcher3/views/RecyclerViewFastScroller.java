@@ -178,11 +178,11 @@ public class RecyclerViewFastScroller extends View {
 
         mFastScrollerLocation = FastScrollerLocation.UNKNOWN_SCROLLER;
         mTrackPaint = new Paint();
-        mTrackPaint.setColor(ColorTokens.TextColorPrimary.resolveColor(getContext()));
+        mTrackPaint.setColor(0xFF000000); // Nova-parity v9: dark track on white drawer
         mTrackPaint.setAlpha(MAX_TRACK_ALPHA);
 
         mThumbColor = Themes.getColorAccent(context);
-        mThumbLetterScrollerColor = context.getColor(R.color.materialColorSurfaceBright);
+        mThumbLetterScrollerColor = 0xFFE8E8E8; // Nova-parity v9: light thumb, dark letters
         mThumbPaint = new Paint();
         mThumbPaint.setAntiAlias(true);
         mThumbPaint.setColor(mThumbColor);

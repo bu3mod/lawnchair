@@ -13,7 +13,7 @@
         android:layout_width="@dimen/search_row_icon_size"
         android:layout_height="@dimen/search_row_icon_size"
         android:layout_margin="@dimen/search_result_padding"
-        android:drawableTint="?android:textColorPrimary"
+        android:drawableTint="#DE000000"
         android:ellipsize="end"
         launcher:iconDisplay="search_result_small"
         launcher:layoutHorizontal="true"
@@ -44,7 +44,7 @@
             android:paddingEnd="4dp"
             android:singleLine="true"
             android:textAlignment="viewStart"
-            android:textColor="?android:textColorPrimary"
+            android:textColor="#DE000000"
             android:textSize="@dimen/search_result_hero_title_size" />
 
         <TextView
@@ -54,7 +54,7 @@
             android:gravity="start|center"
             android:maxLines="1"
             android:text="•"
-            android:textColor="?android:textColorPrimary"
+            android:textColor="#DE000000"
             android:textSize="@dimen/search_result_hero_subtitle_size"
             android:visibility="gone" />
 
@@ -66,7 +66,7 @@
             android:maxLines="1"
             android:paddingStart="4dp"
             android:singleLine="true"
-            android:textColor="?android:textColorSecondary"
+            android:textColor="#99000000"
             android:textSize="@dimen/search_result_hero_subtitle_size" />
     </LinearLayout>
 </app.lawnchair.allapps.views.SearchResultIconRow>

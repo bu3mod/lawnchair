@@ -30,7 +30,7 @@
             android:paddingEnd="4dp"
             android:singleLine="true"
             android:textAlignment="viewStart"
-            android:textColor="?android:textColorPrimary"
+            android:textColor="#DE000000"
             android:textSize="@dimen/search_result_hero_subtitle_size" />
     </LinearLayout>
 </app.lawnchair.allapps.views.SearchResultText>

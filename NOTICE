@@ -1,0 +1,14 @@
+Nova-parity fork of Lawnchair
+Copyright 2026, The Nova-parity fork contributors
+
+This product is an unofficial, modified fork of Lawnchair
+(https://github.com/LawnchairLauncher/lawnchair), which is based on
+Launcher3 from the Android Open Source Project. It is not affiliated
+with or endorsed by the Lawnchair project.
+
+Lawnchair and Launcher3 are licensed under the Apache License,
+Version 2.0 (see LICENSE.txt). Some files in this repository are
+licensed under GPL-3.0-or-later and one component under the MIT
+license, as noted in each file.
+
+Modifications made in this fork are listed in NOVA-CHANGELOG.md.

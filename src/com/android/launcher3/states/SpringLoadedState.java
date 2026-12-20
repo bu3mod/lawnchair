@@ -15,15 +15,12 @@
  */
 package com.android.launcher3.states;
 
-import static com.android.launcher3.Flags.enableScalingRevealHomeAnimation;
 import static com.android.launcher3.logging.StatsLogManager.LAUNCHER_STATE_HOME;
 
 import android.content.Context;
 
-import com.android.launcher3.DeviceProfile;
 import com.android.launcher3.Launcher;
 import com.android.launcher3.LauncherState;
-import com.android.launcher3.Workspace;
 import com.android.launcher3.views.ActivityContext;
 
 /**
@@ -31,11 +28,12 @@ import com.android.launcher3.views.ActivityContext;
  */
 public class SpringLoadedState extends LauncherState {
 
+    // Nova-parity: no FLAG_WORKSPACE_HAS_BACKGROUNDS, so pages do not turn into cards
+    // while dragging. FLAG_MULTI_PAGE stays so adjacent pages still draw during a
+    // page-change snap and the page indicator stays visible.
     private static final int STATE_FLAGS = FLAG_MULTI_PAGE
             | FLAG_WORKSPACE_INACCESSIBLE | FLAG_DISABLE_RESTORE
-            | FLAG_WORKSPACE_ICONS_CAN_BE_DRAGGED | FLAG_WORKSPACE_HAS_BACKGROUNDS;
-
-    public static final float DEPTH_15_PERCENT = 0.15f;
+            | FLAG_WORKSPACE_ICONS_CAN_BE_DRAGGED;
 
     public SpringLoadedState(int id) {
         super(id, LAUNCHER_STATE_HOME, STATE_FLAGS);
@@ -46,31 +44,22 @@ public class SpringLoadedState extends LauncherState {
         return 150;
     }
 
+    /**
+     * Nova-parity: dragging must not shrink the workspace. Stock spring-loaded mode scaled
+     * the page down (DeviceProfile#getWorkspaceSpringLoadScale) to reveal neighbouring
+     * pages and the drop-target bar; here the workspace stays at scale 1.0 with no
+     * translation, exactly like NORMAL. The drop-target bar overlays the top of the
+     * full-size page, and page changes use edge hover (see Workspace).
+     */
     @Override
     public ScaleAndTranslation getWorkspaceScaleAndTranslation(Launcher launcher) {
-        DeviceProfile grid = launcher.getDeviceProfile();
-        Workspace<?> ws = launcher.getWorkspace();
-        if (ws.getChildCount() == 0) {
-            return super.getWorkspaceScaleAndTranslation(launcher);
-        }
-
-        float shrunkTop = grid.getCellLayoutSpringLoadShrunkTop();
-        float scale = grid.getWorkspaceSpringLoadScale(launcher);
-
-        float halfHeight = ws.getHeight() / 2;
-        float myCenter = ws.getTop() + halfHeight;
-        float cellTopFromCenter = halfHeight - ws.getChildAt(0).getTop();
-        float actualCellTop = myCenter - cellTopFromCenter * scale;
-        return new ScaleAndTranslation(scale, 0, shrunkTop - actualCellTop);
+        return new ScaleAndTranslation(NO_SCALE, NO_OFFSET, NO_OFFSET);
     }
 
     @Override
     protected float getDepthUnchecked(Context context) {
-        if (enableScalingRevealHomeAnimation()) {
-            return DEPTH_15_PERCENT;
-        } else {
-            return 0.5f;
-        }
+        // No wallpaper depth zoom while dragging either.
+        return 0f;
     }
 
     @Override
@@ -80,6 +69,7 @@ public class SpringLoadedState extends LauncherState {
 
     @Override
     public float getWorkspaceBackgroundAlpha(Launcher launcher) {
-        return 0.2f;
+        // No dimming scrim behind the (no longer shrunk) page while dragging.
+        return 0f;
     }
 }

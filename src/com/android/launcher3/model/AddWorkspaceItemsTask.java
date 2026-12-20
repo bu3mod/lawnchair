@@ -125,8 +125,10 @@ public class AddWorkspaceItemsTask implements ModelUpdateTask {
             ModelWriter writer = taskController.getModelWriter();
             for (ItemInfo item : filteredItems) {
                 // Find appropriate space for the item.
+                float[] outNorm = new float[2];
                 int[] coords = mItemSpaceFinder.findSpaceForItem(workspaceScreens,
-                        addedWorkspaceScreensFinal, addedItemsFinal, item.spanX, item.spanY, context);
+                        addedWorkspaceScreensFinal, addedItemsFinal, item.spanX, item.spanY,
+                        context, outNorm);
                 int screenId = coords[0];
 
                 ItemInfo itemInfo;
@@ -197,6 +199,12 @@ public class AddWorkspaceItemsTask implements ModelUpdateTask {
                 writer.updateItemInfoProps(itemInfo,
                         LauncherSettings.Favorites.CONTAINER_DESKTOP, screenId,
                         coords[1], coords[2]);
+                if (outNorm[0] >= 0f && outNorm[1] >= 0f) {
+                    itemInfo.normX = outNorm[0];
+                    itemInfo.normY = outNorm[1];
+                    itemInfo.subCellX = 0;
+                    itemInfo.subCellY = 0;
+                }
                 addedItemsFinal.add(itemInfo);
 
                 // log bitmap and label

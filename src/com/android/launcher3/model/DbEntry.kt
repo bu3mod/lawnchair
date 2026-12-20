@@ -26,6 +26,10 @@ import com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_APPWIDGET
 import com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_APP_PAIR
 import com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_FOLDER
 import com.android.launcher3.LauncherSettings.Favorites.SCREEN
+import com.android.launcher3.LauncherSettings.Favorites.SUBCELLX
+import com.android.launcher3.LauncherSettings.Favorites.SUBCELLY
+import com.android.launcher3.LauncherSettings.Favorites.SUBSPANX
+import com.android.launcher3.LauncherSettings.Favorites.SUBSPANY
 import com.android.launcher3.LauncherSettings.Favorites.SPANX
 import com.android.launcher3.LauncherSettings.Favorites.SPANY
 import com.android.launcher3.model.data.ItemInfo
@@ -68,8 +72,26 @@ class DbEntry : ItemInfo(), Comparable<DbEntry> {
             put(SCREEN, screenId)
             put(CELLX, cellX)
             put(CELLY, cellY)
+            // Grid-size migration repositions items on whole cells; subgrid offsets are
+            // intentionally reset (entries are loaded without them) so a grid change can
+            // never leave a half-shifted item overlapping or out of bounds.
+            put(SUBCELLX, subCellX)
+            put(SUBCELLY, subCellY)
+            // Normalized free positions are grid-independent, so they are
+            // preserved across grid-size migration (items do not move).
+            // The legacy fractional-cell mirror is cleared; ModelWriter
+            // rewrites it on the next move.
+            put(LauncherSettings.Favorites.NORMX, normX)
+            put(LauncherSettings.Favorites.NORMY, normY)
+            put(LauncherSettings.Favorites.FREEX, -1f)
+            put(LauncherSettings.Favorites.FREEY, -1f)
             put(SPANX, spanX)
             put(SPANY, spanY)
+            // Half-cell span adjustment is preserved across grid-size
+            // migration (size in cells is unchanged); it is cleared only
+            // if migration shrinks the span to the widget minimum.
+            put(SUBSPANX, subSpanX)
+            put(SUBSPANY, subSpanY)
         }
 
     override fun writeToValues(writer: ContentWriter) {

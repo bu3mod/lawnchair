@@ -14,7 +14,6 @@ import android.os.Process
 import android.provider.ContactsContract
 import android.provider.MediaStore
 import android.util.Log
-import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.core.net.toUri
 import androidx.core.os.bundleOf
@@ -26,9 +25,7 @@ import app.lawnchair.search.algorithms.data.FileInfo
 import app.lawnchair.search.algorithms.data.FileInfo.Companion.isImageType
 import app.lawnchair.search.algorithms.data.FolderInfo
 import app.lawnchair.search.algorithms.data.IFileInfo
-import app.lawnchair.search.algorithms.data.RecentKeyword
 import app.lawnchair.search.algorithms.data.SettingInfo
-import app.lawnchair.search.algorithms.engine.provider.web.WebSearchProvider
 import app.lawnchair.theme.color.tokens.ColorTokens
 import app.lawnchair.util.calculateInSampleSize
 import app.lawnchair.util.createFilePreviewFallbackBitmap
@@ -40,7 +37,6 @@ import com.android.app.search.LayoutType
 import com.android.launcher3.R
 import com.android.launcher3.model.data.AppInfo
 import com.android.launcher3.util.ComponentKey
-import com.android.launcher3.util.PackageManagerHelper
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -76,25 +72,6 @@ class SearchTargetFactory(
             setUserHandle(shortcutInfo.userHandle)
             setExtras(Bundle())
         }.build()
-    }
-
-    fun createWebSuggestionsTarget(suggestion: String, suggestionProvider: String): SearchTargetCompat {
-        val webSearchProvider = WebSearchProvider.fromString(suggestionProvider)
-        val url = webSearchProvider.getSearchUrl(suggestion)
-        val browserIntent = Intent(Intent.ACTION_VIEW, url.toUri())
-        val id = suggestion + url
-        val bitmap = createSmallSearchResultBitmap(context, R.drawable.ic_allapps_search)
-        val action = SearchActionCompat.Builder(id, suggestion).apply {
-            setIcon(Icon.createWithAdaptiveBitmap(bitmap))
-            setIntent(browserIntent)
-        }.build()
-        return createSearchTarget(
-            id,
-            action,
-            LayoutType.HORIZONTAL_MEDIUM_TEXT,
-            SearchTargetCompat.RESULT_TYPE_SUGGESTIONS,
-            WEB_SUGGESTION,
-        )
     }
 
     internal fun createCalculatorTarget(
@@ -143,24 +120,6 @@ class SearchTargetFactory(
         )
     }
 
-    fun createSearchHistoryTarget(recentKeyword: RecentKeyword, searchUrl: (String) -> String): SearchTargetCompat {
-        val value = recentKeyword.getValueByKey("display1") ?: ""
-        val browserIntent = Intent(Intent.ACTION_VIEW, searchUrl(value).toUri())
-        val id = recentKeyword.data.toString() + searchUrl(value)
-        val bitmap = createSmallSearchResultBitmap(context, R.drawable.ic_recent)
-        val action = SearchActionCompat.Builder(id, value)
-            .setIcon(Icon.createWithAdaptiveBitmap(bitmap))
-            .setIntent(browserIntent)
-            .build()
-        return createSearchTarget(
-            id,
-            action,
-            LayoutType.WIDGET_LIVE,
-            SearchTargetCompat.RESULT_TYPE_SUGGESTIONS,
-            HISTORY,
-        )
-    }
-
     fun createSettingsTarget(info: SettingInfo): SearchTargetCompat? {
         val id = "_${info.id}"
 
@@ -192,74 +151,6 @@ class SearchTargetFactory(
             SearchTargetCompat.RESULT_TYPE_SETTING_TILE,
             SETTINGS,
         )
-    }
-
-    private fun createSearchLinksTarget(
-        id: String,
-        action: SearchActionCompat,
-        pkg: String,
-        extras: Bundle = Bundle(),
-    ): SearchTargetCompat {
-        return SearchTargetCompat.Builder(
-            SearchTargetCompat.RESULT_TYPE_REDIRECTION,
-            LayoutType.ICON_HORIZONTAL_TEXT,
-            generateHashKey(id),
-        )
-            .setPackageName(pkg)
-            .setUserHandle(Process.myUserHandle())
-            .setSearchAction(action)
-            .setExtras(extras)
-            .build()
-    }
-
-    internal fun createMarketSearchTarget(query: String): SearchTargetCompat? {
-        val marketSearchComponent = SearchLinksTarget.resolveMarketSearchActivity(context) ?: return null
-        val id = "marketSearch:$query"
-        val action = SearchActionCompat.Builder(
-            id,
-            context.getString(R.string.all_apps_search_market_message),
-        )
-            .setIcon(Icon.createWithResource(context, R.drawable.ic_launcher_home))
-            .setIntent(PackageManagerHelper.getMarketSearchIntent(context, query))
-            .build()
-        val extras = bundleOf(
-            SearchResultView.EXTRA_ICON_COMPONENT_KEY to marketSearchComponent.toString(),
-            SearchResultView.EXTRA_HIDE_SUBTITLE to true,
-        )
-        return createSearchLinksTarget(
-            id,
-            action,
-            MARKET_STORE,
-            extras,
-        )
-    }
-
-    fun createWebSearchActionTarget(
-        query: String,
-        providerName: String,
-        searchUrl: String,
-        @DrawableRes providerIconRes: Int,
-        tintIcon: Boolean = false,
-    ): SearchTargetCompat {
-        val id = "browser:$query:$providerName"
-        val browserIntent = Intent(Intent.ACTION_VIEW, searchUrl.toUri())
-        val title = context.getString(R.string.all_apps_search_on_web_message, providerName)
-
-        val icon = Icon.createWithResource(context, providerIconRes).apply {
-            if (tintIcon) {
-                setTint(ColorTokens.TextColorSecondary.resolveColor(context))
-            }
-        }
-
-        val action = SearchActionCompat.Builder(id, title)
-            .setIcon(icon)
-            .setIntent(browserIntent)
-            .build()
-
-        val extras = bundleOf(SearchResultView.EXTRA_HIDE_SUBTITLE to true)
-
-        // Assuming START_PAGE is a generic package key for this type
-        return createSearchLinksTarget(id, action, START_PAGE, extras)
     }
 
     fun createContactsTarget(info: ContactInfo): SearchTargetCompat {
@@ -518,16 +409,6 @@ object ContactsTarget {
     }
 }
 
-object SearchLinksTarget {
-    fun resolveMarketSearchActivity(context: Context): ComponentKey? {
-        val intent = PackageManagerHelper.getMarketSearchIntent(context, "")
-        val resolveInfo = context.packageManager.resolveActivity(intent, 0) ?: return null
-        val packageName = resolveInfo.activityInfo.packageName
-        val launchIntent = context.packageManager.getLaunchIntentForPackage(packageName) ?: return null
-        return ComponentKey(launchIntent.component, Process.myUserHandle())
-    }
-}
-
 object SettingsTarget {
     fun hasRequiredPermissions(context: Context, intent: Intent): Boolean {
         val packageManager = context.packageManager
@@ -547,9 +428,6 @@ object SettingsTarget {
 }
 
 // keys used in `pkg` param
-const val START_PAGE = "startpage"
-const val MARKET_STORE = "marketstore"
-const val WEB_SUGGESTION = "suggestion"
 const val HEADER = "header"
 const val CONTACT = "contact"
 const val FILES = "files"
@@ -559,7 +437,6 @@ const val LOADING = "loading"
 const val ERROR = "error"
 const val SETTINGS = "setting"
 const val SHORTCUT = "shortcut"
-const val HISTORY = "recent_keyword"
 const val CALCULATOR = "calculator"
 const val EMPTY_STATE = "empty_state"
 const val SEARCH_SETTINGS = "search_settings"

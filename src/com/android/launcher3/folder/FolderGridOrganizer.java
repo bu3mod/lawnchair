@@ -147,11 +147,16 @@ public class FolderGridOrganizer {
      * @return true if there was any change
      */
     public boolean updateRankAndPos(ItemInfo item, int rank) {
-        if (rank != item.rank) {
-            item.rank = rank;
-            return true;
-        }
-        return false;
+        Point pos = getPosForRank(rank);
+        boolean changed = rank != item.rank || item.cellX != pos.x || item.cellY != pos.y;
+        item.rank = rank;
+        // Rank is the source of truth for folder contents, but keep cellX/cellY
+        // valid as well: contents used to be persisted with cell (-1, -1), which
+        // any consumer that does look at the cell (loader bounds checks, backup
+        // restore, moving the item back out) would treat as invalid.
+        item.cellX = pos.x;
+        item.cellY = pos.y;
+        return changed;
     }
 
     /**

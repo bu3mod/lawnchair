@@ -7,7 +7,6 @@ import app.lawnchair.allapps.views.SearchResultView.Companion.EXTRA_QUICK_LAUNCH
 import app.lawnchair.preferences2.PreferenceManager2
 import app.lawnchair.preferences2.firstCached
 import app.lawnchair.search.LawnchairSearchAdapterProvider
-import app.lawnchair.search.adapter.START_PAGE
 import app.lawnchair.search.adapter.SearchAdapterItem
 import app.lawnchair.search.adapter.SearchTargetCompat
 import app.lawnchair.search.adapter.SearchTargetCompat.Companion.RESULT_TYPE_APPLICATION
@@ -225,14 +224,8 @@ sealed class LawnchairSearchAlgorithm(
         private var ranCompatibilityCheck = false
 
         fun isASISearchEnabled(context: Context): Boolean {
-            if (!Utilities.ATLEAST_S) return false
-            if (!LawnchairApp.isRecentsEnabled) return false
-
-            if (!ranCompatibilityCheck) {
-                ranCompatibilityCheck = true
-                LawnchairASISearchAlgorithm.checkSearchCompatibility(context)
-            }
-            return true
+            // nova-v7: ASI/Google web search is deleted.
+            return false
         }
 
         fun create(context: Context): LawnchairSearchAlgorithm {
@@ -240,11 +233,9 @@ sealed class LawnchairSearchAlgorithm(
             val searchAlgorithm = prefs.searchAlgorithm.firstCached()
 
             return when {
-                searchAlgorithm == ASI_SEARCH && isASISearchEnabled(context) -> LawnchairASISearchAlgorithm(
-                    context,
-                )
-
-                searchAlgorithm == LOCAL_SEARCH -> LawnchairLocalSearchAlgorithm(context)
+                // Stored ASI preference from older versions falls back to local search.
+                searchAlgorithm == ASI_SEARCH || searchAlgorithm == LOCAL_SEARCH ->
+                    LawnchairLocalSearchAlgorithm(context)
 
                 else -> LawnchairAppSearchAlgorithm(context)
             }

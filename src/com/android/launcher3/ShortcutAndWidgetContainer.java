@@ -104,16 +104,30 @@ public class ShortcutAndWidgetContainer extends ViewGroup implements FolderIcon.
 
     public View getChildAt(int cellX, int cellY) {
         final int count = getChildCount();
+        View straddlingChild = null;
         for (int i = 0; i < count; i++) {
             View child = getChildAt(i);
             CellLayoutLayoutParams lp = (CellLayoutLayoutParams) child.getLayoutParams();
 
-            if ((lp.getCellX() <= cellX) && (cellX < lp.getCellX() + lp.cellHSpan)
-                    && (lp.getCellY() <= cellY) && (cellY < lp.getCellY() + lp.cellVSpan)) {
+            boolean exact = (lp.getCellX() <= cellX)
+                    && (cellX < lp.getCellX() + lp.cellHSpan)
+                    && (lp.getCellY() <= cellY)
+                    && (cellY < lp.getCellY() + lp.cellVSpan);
+            if (exact) {
                 return child;
             }
+            // A half-shifted (subgrid) child also occupies part of the next cell.
+            // It is only a fallback: an icon whose whole cell is the target must
+            // win, otherwise folder creation can pick the wrong destination icon.
+            if (straddlingChild == null
+                    && (lp.getCellX() <= cellX)
+                    && (cellX < lp.getCellX() + lp.cellHSpan + lp.getSubCellX())
+                    && (lp.getCellY() <= cellY)
+                    && (cellY < lp.getCellY() + lp.cellVSpan + lp.getSubCellY())) {
+                straddlingChild = child;
+            }
         }
-        return null;
+        return straddlingChild;
     }
 
     @Override

@@ -48,7 +48,10 @@ class CellInfo(
         cellPos.cellY,
         info.spanX,
         info.spanY,
-    )
+    ) {
+        subCellX = info.subCellX
+        subCellY = info.subCellY
+    }
 
     /** Returns if the provided [item] represents the same position info as itself */
     fun isSameAs(item: ItemInfo) =
@@ -56,6 +59,8 @@ class CellInfo(
             item.screenId == screenId &&
             item.cellX == cellX &&
             item.cellY == cellY &&
+            item.subCellX == subCellX &&
+            item.subCellY == subCellY &&
             item.spanX == spanX &&
             item.spanY == spanY
 

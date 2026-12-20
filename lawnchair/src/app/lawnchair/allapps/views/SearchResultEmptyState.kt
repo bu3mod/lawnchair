@@ -29,7 +29,7 @@ class SearchResultEmptyState(context: Context, attrs: AttributeSet?) :
         FontManager.INSTANCE.get(context).setCustomFont(title, R.id.font_heading)
         FontManager.INSTANCE.get(context).setCustomFont(subtitle, R.id.font_body)
 
-        subtitle.setTextColor(Themes.getAttrColor(context, android.R.attr.textColorTertiary))
+        subtitle.setTextColor(0x99000000.toInt())
         icon.setColorFilter(ColorTokens.ColorAccent.resolveColor(context))
     }
 

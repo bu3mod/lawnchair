@@ -145,6 +145,9 @@ public class ReorderAlgorithm {
             if (c != null) {
                 c.cellX = cellX;
                 c.cellY = cellY;
+                // Whole-cell reorder target: no half-cell offset.
+                c.subCellX = 0;
+                c.subCellY = 0;
             }
         }
         Rect r0 = new Rect(cellX, cellY, cellX + spanX, cellY + spanY);
@@ -212,6 +215,8 @@ public class ReorderAlgorithm {
         if (tmpLocation[0] >= 0 && tmpLocation[1] >= 0) {
             c.cellX = tmpLocation[0];
             c.cellY = tmpLocation[1];
+            c.subCellX = 0;
+            c.subCellY = 0;
             success = true;
         }
         mCellLayout.mTmpOccupied.markCells(c, true);
@@ -400,6 +405,8 @@ public class ReorderAlgorithm {
                 CellAndSpan c = currentState.map.get(v);
                 c.cellX += deltaX;
                 c.cellY += deltaY;
+                c.subCellX = 0;
+                c.subCellY = 0;
             }
             success = true;
         }
@@ -448,8 +455,9 @@ public class ReorderAlgorithm {
                 .anyMatch(cellAndSpan -> region.intersect(
                         cellAndSpan.cellX,
                         cellAndSpan.cellY,
-                        cellAndSpan.cellX + cellAndSpan.spanX,
-                        cellAndSpan.cellY + cellAndSpan.spanY
+                        // Include the cell a half-shifted item straddles.
+                        cellAndSpan.cellX + cellAndSpan.spanX + cellAndSpan.subCellX,
+                        cellAndSpan.cellY + cellAndSpan.spanY + cellAndSpan.subCellY
                         )
                 );
     }

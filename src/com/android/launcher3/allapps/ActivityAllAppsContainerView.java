@@ -955,13 +955,8 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
 
     protected int getHeaderColor(float blendRatio) {
         if (!mActivityContext.getDeviceProfile().shouldShowAllAppsOnSheet()) {
-            float opacity = mSearchContainer.getAlpha();
-            var showHeaderBackground = PreferenceCacheExtensionsKt.firstCached(
-                pref2.getAppDrawerSearchBarBackground(), pref2);
-            if (showHeaderBackground) {
-                opacity = pref.getDrawerOpacity().get();
-            }
-            opacity = MathUtils.clamp(opacity, 0f, 1f);
+            // Nova-parity v9: header over opaque white drawer; ignore opacity prefs.
+            float opacity = 1f;
             return ColorUtils.setAlphaComponent(
                     ColorUtils.blendARGB(getBackgroundColor(), mHeaderProtectionColor, blendRatio),
                     Math.round(opacity * 255));

@@ -10,10 +10,8 @@ import androidx.core.view.isVisible
 import app.lawnchair.allapps.views.SearchResultView.Companion.FLAG_HIDE_SUBTITLE
 import app.lawnchair.font.FontManager
 import app.lawnchair.search.adapter.CALCULATOR
-import app.lawnchair.search.adapter.HISTORY
 import app.lawnchair.search.adapter.SETTINGS
 import app.lawnchair.search.adapter.SearchTargetCompat
-import app.lawnchair.search.adapter.WEB_SUGGESTION
 import app.lawnchair.util.copyToClipboard
 import com.android.app.search.LayoutType
 import com.android.launcher3.R
@@ -83,9 +81,8 @@ class SearchResultIconRow(context: Context, attrs: AttributeSet?) :
             title.text = it.title
             tag = it
         }
-        val isSuggestion = (target.layoutType == LayoutType.HORIZONTAL_MEDIUM_TEXT || target.layoutType == LayoutType.WIDGET_LIVE) &&
-            target.resultType == SearchTargetCompat.RESULT_TYPE_SUGGESTIONS &&
-            (target.packageName == WEB_SUGGESTION || target.packageName == HISTORY)
+        // nova-v7: web suggestions/history rows are deleted.
+        val isSuggestion = false
 
         val isSetting = target.layoutType == LayoutType.ICON_SLICE &&
             target.resultType == SearchTargetCompat.RESULT_TYPE_SETTING_TILE &&

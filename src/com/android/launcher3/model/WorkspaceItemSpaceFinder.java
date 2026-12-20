@@ -27,6 +27,7 @@ import com.android.launcher3.InvariantDeviceProfile;
 import com.android.launcher3.LauncherModel;
 import com.android.launcher3.LauncherSettings;
 import com.android.launcher3.model.data.ItemInfo;
+import com.android.launcher3.util.FreePlacementMath;
 import com.android.launcher3.util.GridOccupancy;
 import com.android.launcher3.util.IntArray;
 import com.android.launcher3.util.IntSet;
@@ -61,6 +62,22 @@ public class WorkspaceItemSpaceFinder {
      */
     public int[] findSpaceForItem(IntArray workspaceScreens, IntArray addedWorkspaceScreensFinal,
             ArrayList<ItemInfo> addItemsFinal, int spanX, int spanY, Context context) {
+        return findSpaceForItem(workspaceScreens, addedWorkspaceScreensFinal, addItemsFinal,
+                spanX, spanY, context, null);
+    }
+
+    /**
+     * Like {@link #findSpaceForItem} but, in gridless free mode, also writes
+     * the normalized free position to {@code outNorm} (float[2]) and returns
+     * approximate cell coords. outNorm stays {-1,-1} in grid mode.
+     */
+    public int[] findSpaceForItem(IntArray workspaceScreens, IntArray addedWorkspaceScreensFinal,
+            ArrayList<ItemInfo> addItemsFinal, int spanX, int spanY, Context context,
+            float[] outNorm) {
+        if (outNorm != null) {
+            outNorm[0] = -1f;
+            outNorm[1] = -1f;
+        }
         LongSparseArray<ArrayList<ItemInfo>> screenItems = new LongSparseArray<>();
 
         // Use sBgItemsIdMap as all the items are already loaded.
@@ -104,9 +121,24 @@ public class WorkspaceItemSpaceFinder {
             screensToExclude.add(FIRST_SCREEN_ID);
         }
 
+        boolean freeMode = outNorm != null
+                && PreferenceCacheExtensionsKt.firstCached(prefs.getFreePlacement());
         for (int screen = 0; screen < screenCount; screen++) {
             screenId = workspaceScreens.get(screen);
-            if (!screensToExclude.contains(screenId) && findNextAvailableIconSpaceInScreen(
+            if (screensToExclude.contains(screenId)) {
+                continue;
+            }
+            if (freeMode) {
+                float[] pos = findFreeNormInScreen(screenItems.get(screenId), spanX, spanY);
+                if (pos != null) {
+                    outNorm[0] = pos[0];
+                    outNorm[1] = pos[1];
+                    coordinates[0] = FreePlacementMath.approxCell(pos[0], mIDP.numColumns);
+                    coordinates[1] = FreePlacementMath.approxCell(pos[1], mIDP.numRows);
+                    found = true;
+                    break;
+                }
+            } else if (findNextAvailableIconSpaceInScreen(
                     screenItems.get(screenId), coordinates, spanX, spanY)) {
                 // We found a space for it
                 found = true;
@@ -122,13 +154,33 @@ public class WorkspaceItemSpaceFinder {
             workspaceScreens.add(screenId);
             addedWorkspaceScreensFinal.add(screenId);
 
-            // If we still can't find an empty space, then God help us all!!!
-            if (!findNextAvailableIconSpaceInScreen(
+            if (freeMode) {
+                outNorm[0] = 0f;
+                outNorm[1] = 0f;
+                coordinates[0] = 0;
+                coordinates[1] = 0;
+            } else if (!findNextAvailableIconSpaceInScreen(
                     screenItems.get(screenId), coordinates, spanX, spanY)) {
                 throw new RuntimeException("Can't find space to add the item");
             }
         }
         return new int[]{screenId, coordinates[0], coordinates[1]};
+    }
+
+    /** First visually free normalized position on a screen, or null. */
+    private float[] findFreeNormInScreen(ArrayList<ItemInfo> items, int spanX, int spanY) {
+        int n = items == null ? 0 : items.size();
+        float[][] rects = new float[n][4];
+        for (int i = 0; i < n; i++) {
+            ItemInfo r = items.get(i);
+            rects[i][0] = r.effectiveNormX(mIDP.numColumns);
+            rects[i][1] = r.effectiveNormY(mIDP.numRows);
+            rects[i][2] = FreePlacementMath.spanNorm(r.spanX, mIDP.numColumns);
+            rects[i][3] = FreePlacementMath.spanNorm(r.spanY, mIDP.numRows);
+        }
+        return FreePlacementMath.findFirstFreeNormPosition(
+                FreePlacementMath.spanNorm(spanX, mIDP.numColumns),
+                FreePlacementMath.spanNorm(spanY, mIDP.numRows), rects);
     }
 
     private boolean findNextAvailableIconSpaceInScreen(

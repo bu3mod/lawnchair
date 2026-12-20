@@ -285,7 +285,13 @@ class LawnchairLauncher : QuickstepLauncher() {
         super.getSupportedShortcuts(container),
         Stream.concat(
             Stream.of(LawnchairShortcut.UNINSTALL, LawnchairShortcut.CUSTOMIZE, LawnchairShortcut.OPEN_IN_STORE),
-            Stream.of(LawnchairShortcut.PAUSE_APPS),
+            Stream.of(
+                LawnchairShortcut.PAUSE_APPS,
+                LawnchairShortcut.FREE_ALIGN_ROW,
+                LawnchairShortcut.FREE_ALIGN_COLUMN,
+                LawnchairShortcut.FREE_DISTRIBUTE_ROW,
+                LawnchairShortcut.FREE_DISTRIBUTE_COLUMN,
+            ),
         ),
     )
 

@@ -443,6 +443,8 @@ public class GridSizeMigrationDBController {
                 if (minFits) {
                     entry.spanX = entry.minSpanX;
                     entry.spanY = entry.minSpanY;
+                    entry.subSpanX = 0;
+                    entry.subSpanY = 0;
                 }
                 if (fits || minFits) {
                     entry.screenId = screenId;
@@ -583,7 +585,9 @@ public class GridSizeMigrationDBController {
                             LauncherSettings.Favorites.SPANY,                // 6
                             LauncherSettings.Favorites.INTENT,               // 7
                             LauncherSettings.Favorites.APPWIDGET_PROVIDER,   // 8
-                            LauncherSettings.Favorites.APPWIDGET_ID},        // 9
+                            LauncherSettings.Favorites.APPWIDGET_ID,         // 9
+                            LauncherSettings.Favorites.NORMX,                // 10
+                            LauncherSettings.Favorites.NORMY},               // 11
                     LauncherSettings.Favorites.CONTAINER + " = "
                             + LauncherSettings.Favorites.CONTAINER_DESKTOP);
             final int indexId = c.getColumnIndexOrThrow(LauncherSettings.Favorites._ID);
@@ -598,6 +602,10 @@ public class GridSizeMigrationDBController {
                     LauncherSettings.Favorites.APPWIDGET_PROVIDER);
             final int indexAppWidgetId = c.getColumnIndexOrThrow(
                     LauncherSettings.Favorites.APPWIDGET_ID);
+            final int indexNormX = c.getColumnIndex(LauncherSettings.Favorites.NORMX);
+            final int indexNormY = c.getColumnIndex(LauncherSettings.Favorites.NORMY);
+            final int indexSubSpanX = c.getColumnIndex(LauncherSettings.Favorites.SUBSPANX);
+            final int indexSubSpanY = c.getColumnIndex(LauncherSettings.Favorites.SUBSPANY);
 
             IntArray entriesToRemove = new IntArray();
             WidgetManagerHelper widgetManagerHelper = new WidgetManagerHelper(mContext);
@@ -611,6 +619,12 @@ public class GridSizeMigrationDBController {
                 entry.cellY = c.getInt(indexCellY);
                 entry.spanX = c.getInt(indexSpanX);
                 entry.spanY = c.getInt(indexSpanY);
+                entry.normX = indexNormX >= 0 ? c.getFloat(indexNormX) : -1f;
+                entry.normY = indexNormY >= 0 ? c.getFloat(indexNormY) : -1f;
+                entry.subSpanX = indexSubSpanX >= 0
+                        ? Math.max(0, Math.min(1, c.getInt(indexSubSpanX))) : 0;
+                entry.subSpanY = indexSubSpanY >= 0
+                        ? Math.max(0, Math.min(1, c.getInt(indexSubSpanY))) : 0;
 
                 try {
                     // calculate weight

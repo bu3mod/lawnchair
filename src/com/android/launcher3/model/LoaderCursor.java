@@ -71,6 +71,7 @@ import com.android.launcher3.util.GridOccupancy;
 import com.android.launcher3.util.IntArray;
 import com.android.launcher3.util.IntSparseArrayMap;
 import com.android.launcher3.util.PackageManagerHelper;
+import com.android.launcher3.util.SubgridMath;
 import com.android.launcher3.util.UserIconInfo;
 
 import dagger.assisted.Assisted;
@@ -118,6 +119,14 @@ public class LoaderCursor extends CursorWrapper {
     private final int mScreenIndex;
     private final int mCellXIndex;
     private final int mCellYIndex;
+    private final int mSubCellXIndex;
+    private final int mSubCellYIndex;
+    private final int mSubSpanXIndex;
+    private final int mSubSpanYIndex;
+    private final int mFreeXIndex;
+    private final int mFreeYIndex;
+    private int mLegacyFreeXIndex;
+    private int mLegacyFreeYIndex;
     private final int mProfileIdIndex;
     private final int mRestoredIndex;
     private final int mIntentIndex;
@@ -177,6 +186,17 @@ public class LoaderCursor extends CursorWrapper {
         mScreenIndex = getColumnIndexOrThrow(Favorites.SCREEN);
         mCellXIndex = getColumnIndexOrThrow(Favorites.CELLX);
         mCellYIndex = getColumnIndexOrThrow(Favorites.CELLY);
+        // Optional: pre-subgrid databases (e.g. an old backup restored before the schema
+        // upgrade runs) may not have these columns yet; treat missing as 0.
+        mSubCellXIndex = getColumnIndex(Favorites.SUBCELLX);
+        mSubCellYIndex = getColumnIndex(Favorites.SUBCELLY);
+        mSubSpanXIndex = getColumnIndex(Favorites.SUBSPANX);
+        mSubSpanYIndex = getColumnIndex(Favorites.SUBSPANY);
+        // Optional: older databases/backups may not have these columns.
+        mFreeXIndex = getColumnIndex(Favorites.NORMX);
+        mFreeYIndex = getColumnIndex(Favorites.NORMY);
+        mLegacyFreeXIndex = getColumnIndex(Favorites.FREEX);
+        mLegacyFreeYIndex = getColumnIndex(Favorites.FREEY);
         mProfileIdIndex = getColumnIndexOrThrow(Favorites.PROFILE_ID);
         mRestoredIndex = getColumnIndexOrThrow(Favorites.RESTORED);
         mIntentIndex = getColumnIndexOrThrow(Favorites.INTENT);
@@ -537,6 +557,36 @@ public class LoaderCursor extends CursorWrapper {
         info.screenId = getInt(mScreenIndex);
         info.cellX = getInt(mCellXIndex);
         info.cellY = getInt(mCellYIndex);
+        info.subCellX = mSubCellXIndex >= 0
+                ? Math.max(0, Math.min(1, getInt(mSubCellXIndex))) : 0;
+        info.subCellY = mSubCellYIndex >= 0
+                ? Math.max(0, Math.min(1, getInt(mSubCellYIndex))) : 0;
+        info.subSpanX = mSubSpanXIndex >= 0
+                ? Math.max(0, Math.min(1, getInt(mSubSpanXIndex))) : 0;
+        info.subSpanY = mSubSpanYIndex >= 0
+                ? Math.max(0, Math.min(1, getInt(mSubSpanYIndex))) : 0;
+        info.normX = mFreeXIndex >= 0 ? getFloat(mFreeXIndex) : -1f;
+        info.normY = mFreeYIndex >= 0 ? getFloat(mFreeYIndex) : -1f;
+        if ((info.normX < 0f || info.normY < 0f)
+                && mLegacyFreeXIndex >= 0 && mLegacyFreeYIndex >= 0) {
+            // v3 backup/DB: fractional-cell free position -> normalized.
+            float legacyX = getFloat(mLegacyFreeXIndex);
+            float legacyY = getFloat(mLegacyFreeYIndex);
+            if (legacyX >= 0f && legacyY >= 0f) {
+                info.normX = com.android.launcher3.util.FreePlacementMath
+                        .cellFloatToNorm(legacyX, mIDP.numColumns);
+                info.normY = com.android.launcher3.util.FreePlacementMath
+                        .cellFloatToNorm(legacyY, mIDP.numRows);
+            }
+        }
+        if (info.container != Favorites.CONTAINER_DESKTOP) {
+            info.subCellX = 0;
+            info.subCellY = 0;
+            info.subSpanX = 0;
+            info.subSpanY = 0;
+            info.normX = -1f;
+            info.normY = -1f;
+        }
     }
 
     /**
@@ -653,40 +703,126 @@ public class LoaderCursor extends CursorWrapper {
 
         final int countX = mIDP.numColumns;
         final int countY = mIDP.numRows;
-        if (item.container == Favorites.CONTAINER_DESKTOP && item.cellX < 0 || item.cellY < 0
-                || item.cellX + item.spanX > countX || item.cellY + item.spanY > countY) {
+        final GridOccupancy occupancy = getOrCreateScreenOccupancy(item.screenId, countX, countY);
+        if (!item.hasFreePosition()
+                && PreferenceCacheExtensionsKt.firstCached(
+                        preferenceManager2.getFreePlacement())) {
+            // Gridless mode ON: every desktop item gets a normalized position
+            // derived from its current visual (cell/sub-cell) position, so it
+            // displays and drags gridlessly without jumping. Persisted on
+            // its next move/align; turning OFF before moving keeps the cell.
+            item.normX = com.android.launcher3.util.FreePlacementMath.clampNorm(
+                    item.effectiveNormX(countX),
+                    com.android.launcher3.util.FreePlacementMath.spanNorm(item.effectiveSpanX(), countX));
+            item.normY = com.android.launcher3.util.FreePlacementMath.clampNorm(
+                    item.effectiveNormY(countY),
+                    com.android.launcher3.util.FreePlacementMath.spanNorm(item.effectiveSpanY(), countY));
+        }
+        if (item.hasFreePosition()) {
+            // Gridless free placement may overlap by design; never reject for
+            // cell-range/occupancy reasons (rejecting could delete the item).
+            // Clamp to workspace bounds, keep cellX/cellY as the approximate
+            // cell, and mark covered half-cells occupied for grid-mode paths.
+            item.normX = com.android.launcher3.util.FreePlacementMath.clampNorm(
+                    item.normX,
+                    com.android.launcher3.util.FreePlacementMath.spanNorm(item.effectiveSpanX(), countX));
+            item.normY = com.android.launcher3.util.FreePlacementMath.clampNorm(
+                    item.normY,
+                    com.android.launcher3.util.FreePlacementMath.spanNorm(item.effectiveSpanY(), countY));
+            item.cellX = com.android.launcher3.util.FreePlacementMath.approxCell(
+                    item.normX, countX);
+            item.cellY = com.android.launcher3.util.FreePlacementMath.approxCell(
+                    item.normY, countY);
+            item.subCellX = 0;
+            item.subCellY = 0;
+            int halfX = 2 * item.cellX;
+            int halfY = 2 * item.cellY;
+            int halfSpanX = 2 * com.android.launcher3.util.FreePlacementMath
+                    .wholeCellsCovered(item.normX, countX, item.effectiveSpanX());
+            int halfSpanY = 2 * com.android.launcher3.util.FreePlacementMath
+                    .wholeCellsCovered(item.normY, countY, item.effectiveSpanY());
+            occupancy.markCells(halfX, halfY,
+                    Math.min(halfSpanX, occupancy.cells.length - halfX),
+                    Math.min(halfSpanY, occupancy.cells[0].length - halfY), true);
+            return true;
+        }
+        // Half-cell coordinates: an item at (cellX + subCellX/2) with span spanX occupies
+        // half-cells [2*cellX + subCellX, 2*cellX + subCellX + 2*spanX). It must fit
+        // within the grid, so a half-shifted item cannot sit in the last column/row.
+        boolean outOfBounds = item.cellX < 0 || item.cellY < 0
+                || 2 * item.cellX + item.subCellX + 2 * item.spanX - item.subSpanX > 2 * countX
+                || 2 * item.cellY + item.subCellY + 2 * item.spanY - item.subSpanY > 2 * countY;
+        if (outOfBounds) {
             Log.e(TAG, "Error loading shortcut " + item
                     + " into cell (" + containerIndex + "-" + item.screenId + ":"
                     + item.cellX + "," + item.cellY
                     + ") out of screen bounds ( " + countX + "x" + countY + ")");
-            return false;
+            return relocateCollectionIfPossible(item, occupancy, countX, countY);
         }
 
-        if (!mOccupied.containsKey(item.screenId)) {
-            GridOccupancy screen = new GridOccupancy(countX + 1, countY + 1);
-            if (item.screenId == Workspace.FIRST_SCREEN_ID && PreferenceCacheExtensionsKt.firstCached(preferenceManager2.getEnableSmartspace())) {
-                // Mark the first X columns (X is width of the search container) in the first row as
-                // occupied (if the feature is enabled) in order to account for the search
-                // container.
-                int spanX = mIDP.numSearchContainerColumns;
-                int spanY = 1;
-                screen.markCells(0, 0, spanX, spanY, true);
-            }
-            mOccupied.put(item.screenId, screen);
-        }
-        final GridOccupancy occupancy = mOccupied.get(item.screenId);
-
-        // Check if any workspace icons overlap with each other
-        if (occupancy.isRegionVacant(item.cellX, item.cellY, item.spanX, item.spanY)) {
-            occupancy.markCells(item, true);
+        // Check if any workspace icons overlap with each other (half-cell resolution)
+        int halfX = 2 * item.cellX + item.subCellX;
+        int halfY = 2 * item.cellY + item.subCellY;
+        if (occupancy.isRegionVacant(halfX, halfY, 2 * item.spanX - item.subSpanX,
+                    2 * item.spanY - item.subSpanY)) {
+            occupancy.markCells(halfX, halfY, 2 * item.spanX - item.subSpanX,
+                    2 * item.spanY - item.subSpanY, true);
             return true;
         } else {
             Log.e(TAG, "Error loading shortcut " + item
                     + " into cell (" + containerIndex + "-" + item.screenId + ":"
                     + item.cellX + "," + item.cellX + "," + item.spanX + "," + item.spanY
                     + ") already occupied");
-            return PreferenceCacheExtensionsKt.firstCached(preferenceManager2.getAllowWidgetOverlap());
+            if (PreferenceCacheExtensionsKt.firstCached(preferenceManager2.getAllowWidgetOverlap())) {
+                return true;
+            }
+            return relocateCollectionIfPossible(item, occupancy, countX, countY);
         }
+    }
+
+    private GridOccupancy getOrCreateScreenOccupancy(int screenId, int countX, int countY) {
+        if (!mOccupied.containsKey(screenId)) {
+            // Occupancy is tracked at half-cell resolution so subgrid items straddling
+            // two cells block both halves, while whole-cell items behave as before.
+            GridOccupancy screen = new GridOccupancy(2 * (countX + 1), 2 * (countY + 1));
+            if (screenId == Workspace.FIRST_SCREEN_ID && PreferenceCacheExtensionsKt.firstCached(preferenceManager2.getEnableSmartspace())) {
+                // Mark the first X columns (X is width of the search container) in the first row as
+                // occupied (if the feature is enabled) in order to account for the search
+                // container.
+                int spanX = mIDP.numSearchContainerColumns;
+                int spanY = 1;
+                screen.markCells(0, 0, 2 * spanX, 2 * spanY, true);
+            }
+            mOccupied.put(screenId, screen);
+        }
+        return mOccupied.get(screenId);
+    }
+
+    /**
+     * A folder/app-pair that fails placement must not be deleted: deleting the
+     * folder row orphans its contents, which deleteUnparentedApps then deletes
+     * too, so every icon in the folder disappears. Relocate it to the first
+     * free whole cell on the same screen instead.
+     */
+    private boolean relocateCollectionIfPossible(ItemInfo item, GridOccupancy occupancy,
+            int countX, int countY) {
+        if (!(item instanceof CollectionInfo)) {
+            return false;
+        }
+        int cell = SubgridMath.findFirstFreeWholeCell(occupancy.cells, countX, countY);
+        if (cell < 0) {
+            return false;
+        }
+        item.cellX = cell % countX;
+        item.cellY = cell / countX;
+        item.subCellX = 0;
+        item.subCellY = 0;
+        item.normX = -1f;
+        item.normY = -1f;
+        occupancy.markCells(2 * item.cellX, 2 * item.cellY, 2, 2, true);
+        Log.w(TAG, "Relocated folder " + item + " to cell (" + item.cellX + "," + item.cellY
+                + ") on screen " + item.screenId + " instead of deleting it");
+        return true;
     }
 
     @AssistedFactory

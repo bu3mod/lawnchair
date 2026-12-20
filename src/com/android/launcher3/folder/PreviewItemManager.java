@@ -99,10 +99,18 @@ public class PreviewItemManager {
      */
     public FolderPreviewItemAnim createFirstItemAnimation(final boolean reverse,
             final Runnable onCompleteRunnable) {
+        // The preview params can be empty if the folder contents have not been
+        // laid out yet (e.g. right after creation). Animating a detached dummy
+        // params object is a visual no-op; indexing an empty list here used to
+        // crash folder creation mid-way, after the destination icon had already
+        // been moved into the folder but before the source icon was added.
+        PreviewItemDrawingParams params = mFirstPageParams.isEmpty()
+                ? new PreviewItemDrawingParams(0, 0, 0)
+                : mFirstPageParams.get(0);
         return reverse
-                ? new FolderPreviewItemAnim(this, mFirstPageParams.get(0), 0, 2, -1, -1,
+                ? new FolderPreviewItemAnim(this, params, 0, 2, -1, -1,
                         FINAL_ITEM_ANIMATION_DURATION, onCompleteRunnable)
-                : new FolderPreviewItemAnim(this, mFirstPageParams.get(0), -1, -1, 0, 2,
+                : new FolderPreviewItemAnim(this, params, -1, -1, 0, 2,
                         INITIAL_ITEM_ANIMATION_DURATION, onCompleteRunnable);
     }
 

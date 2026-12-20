@@ -17,6 +17,7 @@ package com.android.launcher3.model
 
 import android.annotation.SuppressLint
 import android.content.ComponentName
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.LauncherApps
@@ -56,6 +57,7 @@ import com.android.launcher3.util.ApplicationInfoWrapper
 import com.android.launcher3.util.IntArray
 import com.android.launcher3.util.IntSparseArrayMap
 import com.android.launcher3.util.PackageManagerHelper
+import com.android.launcher3.util.SubgridMath
 import com.android.launcher3.util.PackageUserKey
 import com.android.launcher3.widget.LauncherAppWidgetProviderInfo
 import com.android.launcher3.widget.WidgetInflater
@@ -646,8 +648,8 @@ class WorkspaceItemProcessor(
                     appWidgetInfo.appWidgetId,
                     lapi,
                     context,
-                    appWidgetInfo.spanX,
-                    appWidgetInfo.spanY,
+                    appWidgetInfo.effectiveSpanX(),
+                    appWidgetInfo.effectiveSpanY(),
                 )
         }
 
@@ -737,8 +739,126 @@ class WorkspaceItemProcessor(
         }
         // Cleans up app pairs if they don't have the right number of member apps (2).
         removeItems(modelDbController.deleteBadAppPairs())
+        // Rescue folder contents whose folder row is gone instead of letting
+        // deleteUnparentedApps delete them: the icons reappear on the desktop
+        // rather than disappearing entirely.
+        rescueOrphanedItems(modelDbController)
         removeItems(modelDbController.deleteUnparentedApps())
         return loadedItems
+    }
+
+    /**
+     * Moves loaded items whose parent folder no longer exists in the database
+     * back to the desktop (first free whole cell, new screen if needed) and
+     * persists the move. Items whose parent row still exists but was not
+     * loaded (e.g. a hotseat folder temporarily out of bounds) are left alone.
+     */
+    private fun rescueOrphanedItems(modelDbController: ModelDbController) {
+        val orphans =
+            loadedItems.filter { item ->
+                item.container >= 0 &&
+                    loadedItems.get(item.container) == null &&
+                    (item.itemType == Favorites.ITEM_TYPE_APPLICATION ||
+                        item.itemType == Favorites.ITEM_TYPE_SHORTCUT ||
+                        item.itemType == Favorites.ITEM_TYPE_DEEP_SHORTCUT)
+            }
+        if (orphans.isEmpty()) return
+
+        val existingIds = mutableSetOf<Int>()
+        modelDbController.db
+            .query(
+                Favorites.TABLE_NAME,
+                arrayOf(Favorites._ID),
+                null,
+                null,
+                null,
+                null,
+                null,
+            )
+            .use { cursor ->
+                while (cursor.moveToNext()) existingIds.add(cursor.getInt(0))
+            }
+        val toRescue = orphans.filter { it.container !in existingIds }
+        if (toRescue.isEmpty()) return
+
+        val countX = idp.numColumns
+        val countY = idp.numRows
+        val occupiedByScreen = mutableMapOf<Int, Array<BooleanArray>>()
+        fun occupancy(screenId: Int): Array<BooleanArray> =
+            occupiedByScreen.getOrPut(screenId) {
+                Array(2 * (countX + 1)) { BooleanArray(2 * (countY + 1)) }
+            }
+        for (item in loadedItems) {
+            if (item.container != Favorites.CONTAINER_DESKTOP) continue
+            val occ = occupancy(item.screenId)
+            val halfX = 2 * item.cellX + item.subCellX
+            val halfY = 2 * item.cellY + item.subCellY
+            for (x in halfX until halfX + 2 * item.spanX - item.subSpanX) {
+                for (y in halfY until halfY + 2 * item.spanY - item.subSpanY) {
+                    if (x in occ.indices && y in occ[x].indices) occ[x][y] = true
+                }
+            }
+        }
+        val screenIds = occupiedByScreen.keys.sorted().toMutableList()
+        if (screenIds.isEmpty()) screenIds.add(0)
+        var nextScreenId = (screenIds.maxOrNull() ?: 0) + 1
+
+        for (item in toRescue) {
+            var placedScreen = -1
+            var placedCell = -1
+            for (screenId in screenIds) {
+                val cell =
+                    SubgridMath.findFirstFreeWholeCell(occupancy(screenId), countX, countY)
+                if (cell >= 0) {
+                    placedScreen = screenId
+                    placedCell = cell
+                    break
+                }
+            }
+            if (placedCell < 0) {
+                placedScreen = nextScreenId++
+                screenIds.add(placedScreen)
+                placedCell =
+                    SubgridMath.findFirstFreeWholeCell(occupancy(placedScreen), countX, countY)
+            }
+            if (placedCell < 0) continue
+
+            val cellX = placedCell % countX
+            val cellY = placedCell / countX
+            val occ = occupancy(placedScreen)
+            for (x in 2 * cellX until 2 * cellX + 2) {
+                for (y in 2 * cellY until 2 * cellY + 2) occ[x][y] = true
+            }
+            Log.w(
+                TAG,
+                "Rescuing orphaned folder item $item to desktop screen $placedScreen " +
+                    "cell ($cellX,$cellY)",
+            )
+            item.container = Favorites.CONTAINER_DESKTOP
+            item.screenId = placedScreen
+            item.cellX = cellX
+            item.cellY = cellY
+            item.subCellX = 0
+            item.subCellY = 0
+            item.normX = -1f
+            item.normY = -1f
+            item.rank = 0
+            val values =
+                ContentValues().apply {
+                    put(Favorites.CONTAINER, item.container)
+                    put(Favorites.SCREEN, item.screenId)
+                    put(Favorites.CELLX, item.cellX)
+                    put(Favorites.CELLY, item.cellY)
+                    put(Favorites.SUBCELLX, 0)
+                    put(Favorites.SUBCELLY, 0)
+                    put(Favorites.NORMX, -1f)
+                    put(Favorites.NORMY, -1f)
+                    put(Favorites.FREEX, -1f)
+                    put(Favorites.FREEY, -1f)
+                    put(Favorites.RANK, 0)
+                }
+            modelDbController.update(values, "${Favorites._ID} = ?", arrayOf(item.id.toString()))
+        }
     }
 
     companion object {

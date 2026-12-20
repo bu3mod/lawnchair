@@ -75,6 +75,8 @@ import com.android.launcher3.util.GridOccupancy;
 import com.android.launcher3.util.MSDLPlayerWrapper;
 import com.android.launcher3.util.MultiTranslateDelegate;
 import com.android.launcher3.util.ParcelableSparseArray;
+import com.android.launcher3.util.FreePlacementMath;
+import com.android.launcher3.util.SubgridMath;
 import com.android.launcher3.util.Themes;
 import com.android.launcher3.util.Thunk;
 import com.android.launcher3.views.ActivityContext;
@@ -173,6 +175,25 @@ public class CellLayout extends ViewGroup {
     // When a drag operation is in progress, holds the nearest cell to the touch point
     private final int[] mDragCell = new int[2];
     private final int[] mDragCellSpan = new int[2];
+    private final int[] mDragSubCell = new int[2];
+
+    // Free-placement alignment guides, in this layout's pixel coordinates.
+    // -1 means no guide on that axis.
+    private float mFreeGuideXPx = -1f;
+    private float mFreeGuideYPx = -1f;
+    private final Paint mFreeGuidePaint = new Paint();
+
+    // Equal-gap snap feedback (nova-v5): the two equal gap segments in pixel
+    // coordinates [x1, y1, x2, y2, x1, y1, x2, y2], drawn with end ticks in
+    // a distinct color so the user can see the spacing is equal. Null when
+    // not equal-snapped.
+    private float[] mEqualGapSegmentsPx = null;
+    private final Paint mEqualGapPaint = new Paint();
+
+    // Currently active equal-gap snap positions (visual normalized starts),
+    // for hysteresis. NaN when not snapped on that axis.
+    private float mActiveEqualSnapX = Float.NaN;
+    private float mActiveEqualSnapY = Float.NaN;
 
     private boolean mDragging = false;
     public boolean mHasOnLayoutBeenCalled = false;
@@ -638,8 +659,8 @@ public class CellLayout extends ViewGroup {
 
         mVisualizeGridPaint.setStrokeWidth(8);
 
-        // This is used for debugging purposes only
-        if (mVisualizeCells) {
+        // Gridless free mode: no cell outlines at all.
+        if (mVisualizeCells && !isFreePlacementEnabled()) {
             int paintAlpha = (int) (120 * mGridAlpha);
             mVisualizeGridPaint.setColor(ColorUtils.setAlphaComponent(mGridColor, paintAlpha));
             for (int i = 0; i < mCountX; i++) {
@@ -659,8 +680,14 @@ public class CellLayout extends ViewGroup {
                 final float alpha = mDragOutlineAlphas[i];
                 if (alpha <= 0) continue;
                 CellLayoutLayoutParams params = mDragOutlines[i];
-                cellToRect(params.getCellX(), params.getCellY(), params.cellHSpan, params.cellVSpan,
-                        mTempOnDrawCellToRect);
+                if (params.hasFreePosition()) {
+                    freeToRect(params.getNormX(), params.getNormY(), params.effectiveSpanX(),
+                            params.effectiveSpanY(), mTempOnDrawCellToRect);
+                } else {
+                    cellToRect(params.getCellX(), params.getCellY(), params.getSubCellX(),
+                            params.getSubCellY(), params.cellHSpan, params.cellVSpan,
+                            mTempOnDrawCellToRect);
+                }
                 mVisualizeGridRect.set(mTempOnDrawCellToRect);
                 mVisualizeGridRect.inset(paddingX, paddingY);
 
@@ -685,6 +712,41 @@ public class CellLayout extends ViewGroup {
     @Override
     protected void dispatchDraw(Canvas canvas) {
         super.dispatchDraw(canvas);
+
+        if (mFreeGuideXPx >= 0f || mFreeGuideYPx >= 0f) {
+            mFreeGuidePaint.setColor(ColorTokens.WorkspaceAccentColor.resolveColor(getContext()));
+            mFreeGuidePaint.setStrokeWidth(Math.max(2f, getResources().getDisplayMetrics().density));
+            mFreeGuidePaint.setAlpha(200);
+            if (mFreeGuideXPx >= 0f) {
+                canvas.drawLine(mFreeGuideXPx, 0, mFreeGuideXPx, getHeight(), mFreeGuidePaint);
+            }
+            if (mFreeGuideYPx >= 0f) {
+                canvas.drawLine(0, mFreeGuideYPx, getWidth(), mFreeGuideYPx, mFreeGuidePaint);
+            }
+        }
+
+        if (mEqualGapSegmentsPx != null) {
+            float density = getResources().getDisplayMetrics().density;
+            mEqualGapPaint.setColor(Color.rgb(255, 145, 0));
+            mEqualGapPaint.setStrokeWidth(Math.max(3f, 2f * density));
+            mEqualGapPaint.setStrokeCap(Paint.Cap.ROUND);
+            mEqualGapPaint.setAlpha(255);
+            float tick = 7f * density;
+            for (int i = 0; i + 3 < mEqualGapSegmentsPx.length; i += 4) {
+                float x1 = mEqualGapSegmentsPx[i];
+                float y1 = mEqualGapSegmentsPx[i + 1];
+                float x2 = mEqualGapSegmentsPx[i + 2];
+                float y2 = mEqualGapSegmentsPx[i + 3];
+                canvas.drawLine(x1, y1, x2, y2, mEqualGapPaint);
+                if (Math.abs(y2 - y1) <= Math.abs(x2 - x1)) {
+                    canvas.drawLine(x1, y1 - tick, x1, y1 + tick, mEqualGapPaint);
+                    canvas.drawLine(x2, y2 - tick, x2, y2 + tick, mEqualGapPaint);
+                } else {
+                    canvas.drawLine(x1 - tick, y1, x1 + tick, y1, mEqualGapPaint);
+                    canvas.drawLine(x2 - tick, y2, x2 + tick, y2, mEqualGapPaint);
+                }
+            }
+        }
 
         for (int i = 0; i < mDelegatedCellDrawings.size(); i++) {
             DelegatedCellDrawing bg = mDelegatedCellDrawings.get(i);
@@ -949,7 +1011,11 @@ public class CellLayout extends ViewGroup {
         if (child instanceof DraggableView) {
             DraggableView draggableChild = (DraggableView) child;
             if (draggableChild.getViewType() == DRAGGABLE_ICON) {
-                cellToPoint(cellX, cellY, outPoint);
+                CellLayoutLayoutParams lp =
+                        (CellLayoutLayoutParams) child.getLayoutParams();
+                cellToPoint(lp.getCellX(), lp.getCellY(), outPoint);
+                outPoint[0] += lp.getSubCellX() * (mCellWidth + mBorderSpace.x) / 2;
+                outPoint[1] += lp.getSubCellY() * (mCellHeight + mBorderSpace.y) / 2;
                 draggableChild.getWorkspaceVisualDragBounds(mTempRect);
                 mTempRect.offset(outPoint[0], outPoint[1]);
                 outPoint[0] = mTempRect.centerX();
@@ -1114,7 +1180,10 @@ public class CellLayout extends ViewGroup {
 
             if (adjustOccupied) {
                 GridOccupancy occupied = permanent ? mOccupied : mTmpOccupied;
-                occupied.markCells(lp.getCellX(), lp.getCellY(), lp.cellHSpan, lp.cellVSpan, false);
+                occupied.markCells(lp.getCellX(), lp.getCellY(),
+                        SubgridMath.wholeCellsCovered(lp.cellHSpan, lp.getSubCellX(), lp.getSubSpanX()),
+                        SubgridMath.wholeCellsCovered(lp.cellVSpan, lp.getSubCellY(), lp.getSubSpanY()), false);
+                // Moving to a whole cell drops the half-cell offset.
                 occupied.markCells(cellX, cellY, lp.cellHSpan, lp.cellVSpan, true);
             }
 
@@ -1125,11 +1194,22 @@ public class CellLayout extends ViewGroup {
             final int oldY = lp.y;
             lp.isLockedToGrid = true;
             if (permanent) {
+                if (cellX != lp.getCellX() || cellY != lp.getCellY()) {
+                    lp.setSubCellX(0);
+                    lp.setSubCellY(0);
+                    lp.setNormX(-1f);
+                    lp.setNormY(-1f);
+                }
                 lp.setCellX(cellX);
                 lp.setCellY(cellY);
+                lp.setTmpSubCellX(lp.getSubCellX());
+                lp.setTmpSubCellY(lp.getSubCellY());
             } else {
                 lp.setTmpCellX(cellX);
                 lp.setTmpCellY(cellY);
+                boolean atHome = cellX == lp.getCellX() && cellY == lp.getCellY();
+                lp.setTmpSubCellX(atHome ? lp.getSubCellX() : 0);
+                lp.setTmpSubCellY(atHome ? lp.getSubCellY() : 0);
             }
             clc.setupLp(child);
             final int newX = lp.x;
@@ -1194,8 +1274,14 @@ public class CellLayout extends ViewGroup {
 
     void visualizeDropLocation(int cellX, int cellY, int spanX, int spanY,
                                DropTarget.DragObject dragObject) {
+        visualizeDropLocation(cellX, cellY, 0, 0, spanX, spanY, dragObject);
+    }
+
+    void visualizeDropLocation(int cellX, int cellY, int subCellX, int subCellY, int spanX,
+                               int spanY, DropTarget.DragObject dragObject) {
         if (mDragCell[0] != cellX || mDragCell[1] != cellY || mDragCellSpan[0] != spanX
-                || mDragCellSpan[1] != spanY) {
+                || mDragCellSpan[1] != spanY || mDragSubCell[0] != subCellX
+                || mDragSubCell[1] != subCellY) {
             determineIfDragHapticsPlay();
             if (mPlayDragHaptics && Flags.msdlFeedback()) {
                 mMSDLPlayerWrapper.playToken(MSDLToken.DRAG_INDICATOR_DISCRETE);
@@ -1204,6 +1290,8 @@ public class CellLayout extends ViewGroup {
             mDragCell[1] = cellY;
             mDragCellSpan[0] = spanX;
             mDragCellSpan[1] = spanY;
+            mDragSubCell[0] = subCellX;
+            mDragSubCell[1] = subCellY;
 
             final int oldIndex = mDragOutlineCurrent;
             mDragOutlineAnims[oldIndex].animateOut();
@@ -1212,6 +1300,10 @@ public class CellLayout extends ViewGroup {
             CellLayoutLayoutParams cell = mDragOutlines[mDragOutlineCurrent];
             cell.setCellX(cellX);
             cell.setCellY(cellY);
+            cell.setSubCellX(subCellX);
+            cell.setSubCellY(subCellY);
+            cell.setNormX(-1f);
+            cell.setNormY(-1f);
             cell.cellHSpan = spanX;
             cell.cellVSpan = spanY;
 
@@ -1256,6 +1348,53 @@ public class CellLayout extends ViewGroup {
         final int oldIndex = mDragOutlineCurrent;
         mDragOutlineAnims[oldIndex].animateOut();
         mDragCell[0] = mDragCell[1] = -1;
+        clearFreeGuides();
+    }
+
+    /** Shows free-placement alignment guides at the given pixel coords (-1 = none). */
+    public void setFreeGuides(float guideXPx, float guideYPx) {
+        if (guideXPx < 0f && guideYPx < 0f) {
+            // Drag left this layout / folder drop pending / drop finished:
+            // equal-gap markers and snap hysteresis reset with the guides,
+            // so the snap never fights folder creation or page scrolling.
+            mEqualGapSegmentsPx = null;
+            mActiveEqualSnapX = Float.NaN;
+            mActiveEqualSnapY = Float.NaN;
+        }
+        if (mFreeGuideXPx != guideXPx || mFreeGuideYPx != guideYPx) {
+            mFreeGuideXPx = guideXPx;
+            mFreeGuideYPx = guideYPx;
+            invalidate();
+        }
+    }
+
+    public void clearFreeGuides() {
+        setFreeGuides(-1f, -1f);
+    }
+
+    /** Drop outline at a continuous free position. */
+    void visualizeFreeDropLocation(float normX, float normY, float spanX, float spanY) {
+        CellLayoutLayoutParams cell = mDragOutlines[mDragOutlineCurrent];
+        boolean changed = cell.getNormX() != normX || cell.getNormY() != normY
+                || cell.effectiveSpanX() != spanX || cell.effectiveSpanY() != spanY;
+        cell.setCellX(FreePlacementMath.approxCell(normX, mCountX));
+        cell.setCellY(FreePlacementMath.approxCell(normY, mCountY));
+        cell.setSubCellX(0);
+        cell.setSubCellY(0);
+        cell.setNormX(normX);
+        cell.setNormY(normY);
+        cell.cellHSpan = (int) Math.ceil(spanX);
+        cell.cellVSpan = (int) Math.ceil(spanY);
+        cell.setSubSpanX(spanX % 1f == 0f ? 0 : 1);
+        cell.setSubSpanY(spanY % 1f == 0f ? 0 : 1);
+        mDragCell[0] = cell.getCellX();
+        mDragCell[1] = cell.getCellY();
+        mDragCellSpan[0] = cell.cellHSpan;
+        mDragCellSpan[1] = cell.cellVSpan;
+        if (changed) {
+            mDragOutlineAnims[mDragOutlineCurrent].animateIn();
+            invalidate();
+        }
     }
 
     /**
@@ -1423,6 +1562,11 @@ public class CellLayout extends ViewGroup {
             if (c != null) {
                 lp.setTmpCellX(c.cellX);
                 lp.setTmpCellY(c.cellY);
+                // Items displaced by a reorder land on whole cells; items that stay
+                // home keep their half-cell offset.
+                boolean atHome = c.cellX == lp.getCellX() && c.cellY == lp.getCellY();
+                lp.setTmpSubCellX(atHome ? c.subCellX : 0);
+                lp.setTmpSubCellY(atHome ? c.subCellY : 0);
                 lp.cellHSpan = c.spanX;
                 lp.cellVSpan = c.spanY;
                 mTmpOccupied.markCells(c, true);
@@ -1502,12 +1646,35 @@ public class CellLayout extends ViewGroup {
             // AllApps button in the hotseat.
             if (info != null && child != dragView) {
                 CellPos presenterPos = mActivity.getCellPosMapper().mapModelToPresenter(info);
+                // A reorder-displaced item lands on a whole cell; only an item that
+                // stayed home keeps its half-cell offset.
+                boolean atHome = presenterPos.cellX == lp.getTmpCellX()
+                        && presenterPos.cellY == lp.getTmpCellY()
+                        && presenterPos.screenId == screenId;
+                int newSubCellX = atHome ? lp.getTmpSubCellX() : 0;
+                int newSubCellY = atHome ? lp.getTmpSubCellY() : 0;
                 final boolean requiresDbUpdate = (presenterPos.cellX != lp.getTmpCellX()
                         || presenterPos.cellY != lp.getTmpCellY() || info.spanX != lp.cellHSpan
-                        || info.spanY != lp.cellVSpan || presenterPos.screenId != screenId);
+                        || info.spanY != lp.cellVSpan || info.subSpanX != lp.getSubSpanX()
+                        || info.subSpanY != lp.getSubSpanY() || presenterPos.screenId != screenId
+                        || info.subCellX != newSubCellX || info.subCellY != newSubCellY
+                        || (!atHome && info.hasFreePosition()));
 
                 lp.setCellX(lp.getTmpCellX());
                 lp.setCellY(lp.getTmpCellY());
+                lp.setSubCellX(newSubCellX);
+                lp.setSubCellY(newSubCellY);
+                info.subCellX = newSubCellX;
+                info.subCellY = newSubCellY;
+                info.subSpanX = lp.getSubSpanX();
+                info.subSpanY = lp.getSubSpanY();
+                if (!atHome) {
+                    // Displaced by a reorder: lands on a whole cell, free pos dropped.
+                    lp.setNormX(-1f);
+                    lp.setNormY(-1f);
+                    info.normX = -1f;
+                    info.normY = -1f;
+                }
                 if (requiresDbUpdate) {
                     mActivity.getModelWriter().modifyItemInDatabase(info, container,
                             screenId, lp.getCellX(), lp.getCellY(), lp.cellHSpan, lp.cellVSpan);
@@ -1541,8 +1708,9 @@ public class CellLayout extends ViewGroup {
             if (child == dragView) continue;
             CellLayoutLayoutParams
                     lp = (CellLayoutLayoutParams) child.getLayoutParams();
-            r1.set(lp.getCellX(), lp.getCellY(), lp.getCellX() + lp.cellHSpan,
-                    lp.getCellY() + lp.cellVSpan);
+            r1.set(lp.getCellX(), lp.getCellY(),
+                    lp.getCellX() + SubgridMath.wholeCellsCovered(lp.cellHSpan, lp.getSubCellX(), lp.getSubSpanX()),
+                    lp.getCellY() + SubgridMath.wholeCellsCovered(lp.cellVSpan, lp.getSubCellY(), lp.getSubSpanY()));
             if (Rect.intersects(region, r1)) {
                 isOverlapping = true;
                 boundingRect.union(r1);
@@ -1568,9 +1736,13 @@ public class CellLayout extends ViewGroup {
                 View child = mShortcutsAndWidgets.getChildAt(i);
                 CellLayoutLayoutParams
                         lp = (CellLayoutLayoutParams) child.getLayoutParams();
-                if (lp.getTmpCellX() != lp.getCellX() || lp.getTmpCellY() != lp.getCellY()) {
+                if (lp.getTmpCellX() != lp.getCellX() || lp.getTmpCellY() != lp.getCellY()
+                        || lp.getTmpSubCellX() != lp.getSubCellX()
+                        || lp.getTmpSubCellY() != lp.getSubCellY()) {
                     lp.setTmpCellX(lp.getCellX());
                     lp.setTmpCellY(lp.getCellY());
+                    lp.setTmpSubCellX(lp.getSubCellX());
+                    lp.setTmpSubCellY(lp.getSubCellY());
                     animateChildToPosition(child, lp.getCellX(), lp.getCellY(),
                             REORDER_ANIMATION_DURATION, 0, false, false);
                 }
@@ -1581,12 +1753,84 @@ public class CellLayout extends ViewGroup {
 
     boolean createAreaForResize(int cellX, int cellY, int spanX, int spanY,
                                 View dragView, int[] direction, boolean commit) {
+        return createAreaForResize(cellX, cellY, 0, 0, spanX, spanY, 0, 0, 0, 0,
+                dragView, direction, commit);
+    }
+
+    /**
+     * Half-cell (subgrid) widget resize. {@code spanX}/{@code spanY} are the
+     * ceiling spans and {@code subSpanX}/{@code subSpanY} (0 or 1) make the
+     * widget half a cell narrower, so effective spans move in 0.5-cell steps.
+     * {@code originDeltaHalfX/Y} is how far the origin moved in half-cells
+     * (nonzero only when resizing from the left/top edge).
+     */
+    boolean createAreaForResize(int cellX, int cellY, int subCellX, int subCellY,
+                                int spanX, int spanY, int subSpanX, int subSpanY,
+                                int originDeltaHalfX, int originDeltaHalfY,
+                                View dragView, int[] direction, boolean commit) {
+        float effSpanX = spanX - subSpanX / 2f;
+        float effSpanY = spanY - subSpanY / 2f;
+        if (isFreePlacementEnabled() && dragView != null
+                && dragView.getLayoutParams() instanceof CellLayoutLayoutParams lp
+                && dragView.getTag() instanceof ItemInfo info) {
+            // Gridless mode: size in half-cell units of the current cell
+            // pitch, position stays normalized; resizing never pushes other
+            // items. Left/top-edge resizing shifts the normalized origin by
+            // the same half-cell amount; right/bottom keeps the origin.
+            float normX = lp.effectiveNormX(mCountX)
+                    + (mCountX > 0 ? originDeltaHalfX / (2f * mCountX) : 0f);
+            float normY = lp.effectiveNormY(mCountY)
+                    + (mCountY > 0 ? originDeltaHalfY / (2f * mCountY) : 0f);
+            normX = FreePlacementMath.clampNorm(normX,
+                    FreePlacementMath.spanNorm(effSpanX, mCountX));
+            normY = FreePlacementMath.clampNorm(normY,
+                    FreePlacementMath.spanNorm(effSpanY, mCountY));
+            lp.useTmpCoords = false;
+            lp.setNormX(normX);
+            lp.setNormY(normY);
+            lp.setCellX(FreePlacementMath.approxCell(normX, mCountX));
+            lp.setCellY(FreePlacementMath.approxCell(normY, mCountY));
+            lp.setTmpCellX(lp.getCellX());
+            lp.setTmpCellY(lp.getCellY());
+            lp.setSubCellX(0);
+            lp.setSubCellY(0);
+            lp.setTmpSubCellX(0);
+            lp.setTmpSubCellY(0);
+            lp.cellHSpan = spanX;
+            lp.cellVSpan = spanY;
+            lp.setSubSpanX(subSpanX);
+            lp.setSubSpanY(subSpanY);
+            if (commit) {
+                info.normX = normX;
+                info.normY = normY;
+                info.cellX = lp.getCellX();
+                info.cellY = lp.getCellY();
+                info.subCellX = 0;
+                info.subCellY = 0;
+                info.spanX = spanX;
+                info.spanY = spanY;
+                info.subSpanX = subSpanX;
+                info.subSpanY = subSpanY;
+                mActivity.getModelWriter().modifyItemInDatabase(info,
+                        Favorites.CONTAINER_DESKTOP,
+                        mCellLayoutContainer.getCellLayoutId(this),
+                        info.cellX, info.cellY, spanX, spanY);
+                markCellsAsOccupiedForView(dragView);
+            }
+            mShortcutsAndWidgets.requestLayout();
+            return true;
+        }
+        // Grid/subgrid mode: reorder works on whole cells covered by the
+        // half-cell sized widget; the exact half span is kept in the layout
+        // params / item info and persisted by commitTempPlacement.
+        int wholeSpanX = SubgridMath.wholeCellsCovered(spanX, subCellX, subSpanX);
+        int wholeSpanY = SubgridMath.wholeCellsCovered(spanY, subCellY, subSpanY);
         int[] pixelXY = new int[2];
-        regionToCenterPoint(cellX, cellY, spanX, spanY, pixelXY);
+        regionToCenterPoint(cellX, cellY, wholeSpanX, wholeSpanY, pixelXY);
 
         // First we determine if things have moved enough to cause a different layout
-        ItemConfiguration swapSolution = findReorderSolution(pixelXY[0], pixelXY[1], spanX, spanY,
-                spanX,  spanY, direction, dragView,  true);
+        ItemConfiguration swapSolution = findReorderSolution(pixelXY[0], pixelXY[1], wholeSpanX,
+                wholeSpanY, wholeSpanX, wholeSpanY, direction, dragView, true);
 
         setUseTempCoords(true);
         if (swapSolution != null && swapSolution.isSolution) {
@@ -1629,8 +1873,11 @@ public class CellLayout extends ViewGroup {
         for (int i = 0; i < childCount; i++) {
             View child = mShortcutsAndWidgets.getChildAt(i);
             CellLayoutLayoutParams lp = (CellLayoutLayoutParams) child.getLayoutParams();
-            solution.add(child,
-                    new CellAndSpan(lp.getCellX(), lp.getCellY(), lp.cellHSpan, lp.cellVSpan));
+            CellAndSpan cellAndSpan = new CellAndSpan(lp.getCellX(), lp.getCellY(),
+                    lp.getSubCellX(), lp.getSubCellY(), lp.cellHSpan, lp.cellVSpan);
+            cellAndSpan.subSpanX = lp.getSubSpanX();
+            cellAndSpan.subSpanY = lp.getSubSpanY();
+            solution.add(child, cellAndSpan);
         }
     }
 
@@ -1669,10 +1916,26 @@ public class CellLayout extends ViewGroup {
         }
 
         ItemConfiguration finalSolution = null;
-        // We want the solution to match the animation of the preview and to match the drop so we
-        // only recalculate in mode MODE_SHOW_REORDER_HINT because that the first one to run in the
-        // reorder cycle.
-        if (mode == MODE_SHOW_REORDER_HINT || mPreviousSolution == null) {
+        // Subgrid: if the half-cell target under the drag center is free, place there
+        // without displacing anything. This is computed fresh in every mode so the drop
+        // lands exactly where the outline was shown, even if the finger moved within a
+        // whole cell since the last reorder hint. If the half-cell target is occupied we
+        // fall through to the whole-cell reorder below, which pushes items as before.
+        ItemConfiguration subgridSolution = findSubgridSolution(pixelX, pixelY, spanX, spanY,
+                dragView);
+        if (subgridSolution != null) {
+            finalSolution = subgridSolution;
+            mPreviousSolution = finalSolution;
+            if (mode == MODE_ON_DROP || mode == MODE_ON_DROP_EXTERNAL) {
+                mPreviousSolution = null;
+            }
+        } else if (mode == MODE_SHOW_REORDER_HINT || mPreviousSolution == null
+                || mPreviousSolution.subCellX != 0 || mPreviousSolution.subCellY != 0) {
+            // We want the solution to match the animation of the preview and to match the
+            // drop so we only recalculate in mode MODE_SHOW_REORDER_HINT because that the
+            // first one to run in the reorder cycle. A cached subgrid solution is never
+            // reused for a whole-cell drop, since the finger has moved off the free
+            // half-cell spot.
             finalSolution = calculateReorder(pixelX, pixelY, minSpanX, minSpanY, spanX, spanY,
                     dragView);
             mPreviousSolution = finalSolution;
@@ -1686,9 +1949,16 @@ public class CellLayout extends ViewGroup {
 
         if (finalSolution == null || !finalSolution.isSolution) {
             result[0] = result[1] = resultSpan[0] = resultSpan[1] = -1;
+            if (result.length >= 4) {
+                result[2] = result[3] = 0;
+            }
         } else {
             result[0] = finalSolution.cellX;
             result[1] = finalSolution.cellY;
+            if (result.length >= 4) {
+                result[2] = finalSolution.subCellX;
+                result[3] = finalSolution.subCellY;
+            }
             resultSpan[0] = finalSolution.spanX;
             resultSpan[1] = finalSolution.spanY;
             performReorder(finalSolution, dragView, mode);
@@ -1854,6 +2124,12 @@ public class CellLayout extends ViewGroup {
      * @param resultRect Rect into which to put the results
      */
     public void cellToRect(int cellX, int cellY, int cellHSpan, int cellVSpan, Rect resultRect) {
+        cellToRect(cellX, cellY, 0, 0, cellHSpan, cellVSpan, resultRect);
+    }
+
+    /** Like {@link #cellToRect(int, int, int, int, Rect)} with a half-cell offset. */
+    public void cellToRect(int cellX, int cellY, int subCellX, int subCellY, int cellHSpan,
+            int cellVSpan, Rect resultRect) {
         final int cellWidth = mCellWidth;
         final int cellHeight = mCellHeight;
 
@@ -1863,8 +2139,10 @@ public class CellLayout extends ViewGroup {
         final int vStartPadding = getPaddingTop();
 
         int x = hStartPadding + (cellX * mBorderSpace.x) + (cellX * cellWidth)
+                + subCellX * (cellWidth + mBorderSpace.x) / 2
                 + getTranslationXForCell(cellX, cellY);
-        int y = vStartPadding + (cellY * mBorderSpace.y) + (cellY * cellHeight);
+        int y = vStartPadding + (cellY * mBorderSpace.y) + (cellY * cellHeight)
+                + subCellY * (cellHeight + mBorderSpace.y) / 2;
 
         int width = cellHSpan * cellWidth + ((cellHSpan - 1) * mBorderSpace.x);
         int height = cellVSpan * cellHeight + ((cellVSpan - 1) * mBorderSpace.y);
@@ -1877,30 +2155,113 @@ public class CellLayout extends ViewGroup {
         return 0;
     }
 
+    /** Workspace pitch extent in pixels on X: count * (cell + border). */
+    public float getExtentX() {
+        return mCountX * (float) (mCellWidth + mBorderSpace.x);
+    }
+
+    /** Workspace pitch extent in pixels on Y. */
+    public float getExtentY() {
+        return mCountY * (float) (mCellHeight + mBorderSpace.y);
+    }
+
+    public int getHStartPadding() {
+        return getPaddingLeft() + (int) Math.ceil(getUnusedHorizontalSpace() / 2f);
+    }
+
+    /** Like {@link #cellToRect} for a normalized gridless free position. */
+    public void freeToRect(float normX, float normY, float cellHSpan, float cellVSpan,
+            Rect resultRect) {
+        int x = getHStartPadding() + Math.round(normX * getExtentX());
+        int y = getPaddingTop() + Math.round(normY * getExtentY());
+        int width = Math.round(cellHSpan * (mCellWidth + mBorderSpace.x)) - mBorderSpace.x;
+        int height = Math.round(cellVSpan * (mCellHeight + mBorderSpace.y)) - mBorderSpace.y;
+        resultRect.set(x, y, x + width, y + height);
+    }
+
+    /** Pixel X of a normalized coordinate (left-edge based). */
+    public float freeCoordToPixelX(float normX) {
+        return FreePlacementMath.normToPixel(normX, getHStartPadding(), getExtentX());
+    }
+
+    /** Pixel Y of a normalized coordinate (top-edge based). */
+    public float freeCoordToPixelY(float normY) {
+        return FreePlacementMath.normToPixel(normY, getPaddingTop(), getExtentY());
+    }
+
+    /**
+     * First visually free normalized position for a newly added item on this
+     * page (gridless mode), or an offset-from-center fallback when the page
+     * has no non-overlapping space. Returns float[2] {normX, normY}.
+     */
+    public float[] findFreeNormPosition(int spanX, int spanY) {
+        int childCount = mShortcutsAndWidgets.getChildCount();
+        float[][] rects = new float[childCount][4];
+        for (int i = 0; i < childCount; i++) {
+            CellLayoutLayoutParams lp = (CellLayoutLayoutParams) mShortcutsAndWidgets
+                    .getChildAt(i).getLayoutParams();
+            rects[i][0] = lp.effectiveNormX(mCountX);
+            rects[i][1] = lp.effectiveNormY(mCountY);
+            rects[i][2] = FreePlacementMath.spanNorm(lp.effectiveSpanX(), mCountX);
+            rects[i][3] = FreePlacementMath.spanNorm(lp.effectiveSpanY(), mCountY);
+        }
+        float spanNormX = FreePlacementMath.spanNorm(spanX, mCountX);
+        float spanNormY = FreePlacementMath.spanNorm(spanY, mCountY);
+        float[] pos = FreePlacementMath.findFirstFreeNormPosition(spanNormX, spanNormY, rects);
+        if (pos != null) {
+            return pos;
+        }
+        return FreePlacementMath.centerOffsetPosition(spanNormX, spanNormY, childCount);
+    }
+
     public void markCellsAsOccupiedForView(View view) {
         if (view instanceof LauncherAppWidgetHostView
                 && view.getTag() instanceof LauncherAppWidgetInfo info) {
             CellPos pos = mActivity.getCellPosMapper().mapModelToPresenter(info);
-            mOccupied.markCells(pos.cellX, pos.cellY, info.spanX, info.spanY, true);
+            mOccupied.markCells(pos.cellX, pos.cellY,
+                    info.hasFreePosition()
+                            ? FreePlacementMath.wholeCellsCovered(info.normX, mCountX, info.effectiveSpanX())
+                            : SubgridMath.wholeCellsCovered(info.spanX, info.subCellX, info.subSpanX),
+                    info.hasFreePosition()
+                            ? FreePlacementMath.wholeCellsCovered(info.normY, mCountY, info.effectiveSpanY())
+                            : SubgridMath.wholeCellsCovered(info.spanY, info.subCellY, info.subSpanY), true);
             return;
         }
         if (view == null || view.getParent() != mShortcutsAndWidgets) return;
         CellLayoutLayoutParams
                 lp = (CellLayoutLayoutParams) view.getLayoutParams();
-        mOccupied.markCells(lp.getCellX(), lp.getCellY(), lp.cellHSpan, lp.cellVSpan, true);
+        mOccupied.markCells(lp.getCellX(), lp.getCellY(),
+                lp.hasFreePosition()
+                        ? FreePlacementMath.wholeCellsCovered(lp.getNormX(), mCountX, lp.effectiveSpanX())
+                        : SubgridMath.wholeCellsCovered(lp.cellHSpan, lp.getSubCellX(), lp.getSubSpanX()),
+                lp.hasFreePosition()
+                        ? FreePlacementMath.wholeCellsCovered(lp.getNormY(), mCountY, lp.effectiveSpanY())
+                        : SubgridMath.wholeCellsCovered(lp.cellVSpan, lp.getSubCellY(), lp.getSubSpanY()), true);
     }
 
     public void markCellsAsUnoccupiedForView(View view) {
         if (view instanceof LauncherAppWidgetHostView
                 && view.getTag() instanceof LauncherAppWidgetInfo info) {
             CellPos pos = mActivity.getCellPosMapper().mapModelToPresenter(info);
-            mOccupied.markCells(pos.cellX, pos.cellY, info.spanX, info.spanY, false);
+            mOccupied.markCells(pos.cellX, pos.cellY,
+                    info.hasFreePosition()
+                            ? FreePlacementMath.wholeCellsCovered(info.normX, mCountX, info.effectiveSpanX())
+                            : SubgridMath.wholeCellsCovered(info.spanX, info.subCellX, info.subSpanX),
+                    info.hasFreePosition()
+                            ? FreePlacementMath.wholeCellsCovered(info.normY, mCountY, info.effectiveSpanY())
+                            : SubgridMath.wholeCellsCovered(info.spanY, info.subCellY, info.subSpanY), false);
             return;
         }
         if (view == null || view.getParent() != mShortcutsAndWidgets) return;
         CellLayoutLayoutParams
                 lp = (CellLayoutLayoutParams) view.getLayoutParams();
-        mOccupied.markCells(lp.getCellX(), lp.getCellY(), lp.cellHSpan, lp.cellVSpan, false);
+        mOccupied.markCells(lp.getCellX(), lp.getCellY(),
+                lp.hasFreePosition()
+                        ? FreePlacementMath.wholeCellsCovered(lp.getNormX(), mCountX, lp.effectiveSpanX())
+                        : SubgridMath.wholeCellsCovered(lp.cellHSpan, lp.getSubCellX(), lp.getSubSpanX()),
+                lp.hasFreePosition()
+                        ? FreePlacementMath.wholeCellsCovered(lp.getNormY(), mCountY, lp.effectiveSpanY())
+                        : SubgridMath.wholeCellsCovered(lp.cellVSpan, lp.getSubCellY(), lp.getSubSpanY()), false);
     }
 
     public int getDesiredWidth() {
@@ -2022,6 +2383,327 @@ public class CellLayout extends ViewGroup {
         GridOccupancy occupancy = new GridOccupancy(mCountX, mCountY);
         mOccupied.copyTo(occupancy);
         return occupancy;
+    }
+
+    /**
+     * Whether Nova-style subgrid (half-cell) positioning applies to this layout.
+     * Desktop only: the hotseat and folders keep whole-cell placement, and two-panel
+     * (foldable) layouts are excluded because the seam simulation in
+     * MulticellReorderAlgorithm assumes whole cells.
+     */
+    public boolean isSubgridEnabled() {
+        return mContainerType == WORKSPACE
+                && (mCellLayoutContainer == null || mCellLayoutContainer.getPanelCount() <= 1)
+                && PreferenceCacheExtensionsKt.firstCached(pref.getSubgridPositioning());
+    }
+
+    /**
+     * Whether free (continuous) placement applies to this layout. Desktop
+     * only, like subgrid; hotseat, folders and two-panel layouts keep
+     * whole-cell placement.
+     */
+    public boolean isFreePlacementEnabled() {
+        return mContainerType == WORKSPACE
+                && (mCellLayoutContainer == null || mCellLayoutContainer.getPanelCount() <= 1)
+                && PreferenceCacheExtensionsKt.firstCached(pref.getFreePlacement());
+    }
+
+    /**
+     * Visual (icon) span of a 1-cell item on X as a normalized fraction.
+     * Equal-gap math uses visual spans, not cell spans: in gridless mode
+     * icons are routinely placed closer than one cell pitch, and with cell
+     * spans their edge-to-edge gap is negative, which used to make every
+     * equal-gap candidate vanish (nova-v5 fix). Multi-cell items (widgets)
+     * fill their span, so their visual span is the span itself.
+     */
+    public float visualSpanNormX(int spanX) {
+        float spanNorm = FreePlacementMath.spanNorm(spanX, mCountX);
+        if (spanX != 1 || getExtentX() <= 0f) {
+            return spanNorm;
+        }
+        float iconNorm = mActivity.getDeviceProfile().iconSizePx / getExtentX();
+        return iconNorm > 0f ? Math.min(spanNorm, iconNorm) : spanNorm;
+    }
+
+    /** Visual (icon) span of a 1-cell item on Y; see {@link #visualSpanNormX}. */
+    public float visualSpanNormY(int spanY) {
+        float spanNorm = FreePlacementMath.spanNorm(spanY, mCountY);
+        if (spanY != 1 || getExtentY() <= 0f) {
+            return spanNorm;
+        }
+        float iconNorm = mActivity.getDeviceProfile().iconSizePx / getExtentY();
+        return iconNorm > 0f ? Math.min(spanNorm, iconNorm) : spanNorm;
+    }
+
+    /** Alignment snap threshold in dp (nova-v5; was 0.18 cells, ~13dp). */
+    private static final float FREE_ALIGN_SNAP_DP = 20f;
+
+    /**
+     * Equal-gap snap threshold in dp (nova-v5). Deliberately finger-sized:
+     * the old 0.18-cell threshold (~9-13dp) required hitting an invisible
+     * target almost exactly, so equal spacing never engaged in practice.
+     */
+    private static final float FREE_EQUAL_SNAP_DP = 48f;
+
+    /** Equal-gap snap release threshold in dp (hysteresis). */
+    private static final float FREE_EQUAL_RELEASE_DP = 64f;
+
+    /**
+     * Cross-axis tolerance for "same row/column" when equal-gap snapping,
+     * as a fraction of the dragged item cross-axis span (~0.6 item height).
+     */
+    private static final float FREE_BAND_TOLERANCE_FRACTION = 0.6f;
+
+    /**
+     * Computes the gridless free-placement target for a drag center pixel.
+     * Snapping considers ONLY other items (centers/edges/equal gaps) and
+     * the workspace edges/center -- never grid rows/columns (nova-v4).
+     * Equal-gap snapping (between a pair, or extending a pair gap beyond
+     * its end) uses a generous threshold with hysteresis, wins over plain
+     * alignment targets, aligns the cross axis to the row/column, and
+     * shows the two equal gap segments (nova-v5).
+     *
+     * @param outFree   float[2] receiving the normalized top-left position
+     * @param outGuides float[2] receiving guide pixel coords, -1 when unsnapped
+     * @return true if free placement applies to this layout
+     */
+    public boolean computeFreeTarget(int pixelX, int pixelY, float spanX, float spanY,
+            View dragView, float[] outFree, float[] outGuides) {
+        if (!isFreePlacementEnabled()) {
+            return false;
+        }
+        float spanNormX = FreePlacementMath.spanNorm(spanX, mCountX);
+        float spanNormY = FreePlacementMath.spanNorm(spanY, mCountY);
+        float itemW = spanX * (mCellWidth + mBorderSpace.x) - mBorderSpace.x;
+        float itemH = spanY * (mCellHeight + mBorderSpace.y) - mBorderSpace.y;
+        float rawX = FreePlacementMath.pixelCenterToNorm(pixelX, getHStartPadding(),
+                getExtentX(), itemW, spanNormX);
+        float rawY = FreePlacementMath.pixelCenterToNorm(pixelY, getPaddingTop(),
+                getExtentY(), itemH, spanNormY);
+        float centerX = rawX + spanNormX / 2f;
+        float centerY = rawY + spanNormY / 2f;
+
+        float visSpanX = spanX == 1f ? visualSpanNormX(1) : spanNormX;
+        float visSpanY = spanY == 1f ? visualSpanNormY(1) : spanNormY;
+        float visOffsetX = (spanNormX - visSpanX) / 2f;
+        float visOffsetY = (spanNormY - visSpanY) / 2f;
+
+        ArrayList<Float> startsX = new ArrayList<>();
+        ArrayList<Float> spansX = new ArrayList<>();
+        ArrayList<Float> startsY = new ArrayList<>();
+        ArrayList<Float> spansY = new ArrayList<>();
+        ArrayList<Float> visStartsX = new ArrayList<>();
+        ArrayList<Float> visSpansX = new ArrayList<>();
+        ArrayList<Float> crossCentersY = new ArrayList<>();
+        ArrayList<Float> visStartsY = new ArrayList<>();
+        ArrayList<Float> visSpansY = new ArrayList<>();
+        ArrayList<Float> crossCentersX = new ArrayList<>();
+        int childCount = mShortcutsAndWidgets.getChildCount();
+        for (int i = 0; i < childCount; i++) {
+            View child = mShortcutsAndWidgets.getChildAt(i);
+            if (child == dragView) continue;
+            CellLayoutLayoutParams lp = (CellLayoutLayoutParams) child.getLayoutParams();
+            float ox = lp.effectiveNormX(mCountX);
+            float oy = lp.effectiveNormY(mCountY);
+            float oSpanX = FreePlacementMath.spanNorm(lp.effectiveSpanX(), mCountX);
+            float oSpanY = FreePlacementMath.spanNorm(lp.effectiveSpanY(), mCountY);
+            float oVisSpanX = lp.effectiveSpanX() == 1f ? visualSpanNormX(1) : oSpanX;
+            float oVisSpanY = lp.effectiveSpanY() == 1f ? visualSpanNormY(1) : oSpanY;
+            startsX.add(ox);
+            spansX.add(oSpanX);
+            startsY.add(oy);
+            spansY.add(oSpanY);
+            visStartsX.add(ox + (oSpanX - oVisSpanX) / 2f);
+            visSpansX.add(oVisSpanX);
+            crossCentersY.add(oy + oSpanY / 2f);
+            visStartsY.add(oy + (oSpanY - oVisSpanY) / 2f);
+            visSpansY.add(oVisSpanY);
+            crossCentersX.add(ox + oSpanX / 2f);
+        }
+
+        float density = getResources().getDisplayMetrics().density;
+        float alignThreshX = getExtentX() > 0f ? FREE_ALIGN_SNAP_DP * density / getExtentX() : 0f;
+        float alignThreshY = getExtentY() > 0f ? FREE_ALIGN_SNAP_DP * density / getExtentY() : 0f;
+        float equalThreshX = getExtentX() > 0f ? FREE_EQUAL_SNAP_DP * density / getExtentX() : 0f;
+        float equalThreshY = getExtentY() > 0f ? FREE_EQUAL_SNAP_DP * density / getExtentY() : 0f;
+        float releaseX = getExtentX() > 0f ? FREE_EQUAL_RELEASE_DP * density / getExtentX() : 0f;
+        float releaseY = getExtentY() > 0f ? FREE_EQUAL_RELEASE_DP * density / getExtentY() : 0f;
+
+        // Plain alignment snapping first; an equal-gap snap overrides it.
+        float snappedX = FreePlacementMath.clampNorm(FreePlacementMath.snapToNearest(rawX,
+                FreePlacementMath.alignmentTargets(spanNormX, toFloatArray(startsX),
+                        toFloatArray(spansX)), alignThreshX), spanNormX);
+        float snappedY = FreePlacementMath.clampNorm(FreePlacementMath.snapToNearest(rawY,
+                FreePlacementMath.alignmentTargets(spanNormY, toFloatArray(startsY),
+                        toFloatArray(spansY)), alignThreshY), spanNormY);
+
+        FreePlacementMath.EqualGapSnap snapX = FreePlacementMath.chooseEqualGapSnap(
+                inBoundsSnaps(FreePlacementMath.equalGapSnaps(visSpanX, toFloatArray(visStartsX),
+                        toFloatArray(visSpansX), toFloatArray(crossCentersY), centerY,
+                        FREE_BAND_TOLERANCE_FRACTION * spanNormY), visOffsetX, spanNormX),
+                rawX + visOffsetX, equalThreshX, mActiveEqualSnapX, releaseX);
+        FreePlacementMath.EqualGapSnap snapY = FreePlacementMath.chooseEqualGapSnap(
+                inBoundsSnaps(FreePlacementMath.equalGapSnaps(visSpanY, toFloatArray(visStartsY),
+                        toFloatArray(visSpansY), toFloatArray(crossCentersX), centerX,
+                        FREE_BAND_TOLERANCE_FRACTION * spanNormX), visOffsetY, spanNormY),
+                rawY + visOffsetY, equalThreshY, mActiveEqualSnapY, releaseY);
+
+        // If both axes could equal-snap, keep the previously active one,
+        // otherwise the relatively nearer one. The winner also aligns the
+        // cross axis to its row/column center.
+        boolean useX = snapX != null;
+        boolean useY = snapY != null;
+        if (useX && useY) {
+            boolean xWasActive = Math.abs(snapX.position - mActiveEqualSnapX) <= 1e-4f;
+            boolean yWasActive = Math.abs(snapY.position - mActiveEqualSnapY) <= 1e-4f;
+            if (xWasActive != yWasActive) {
+                useX = xWasActive;
+                useY = yWasActive;
+            } else {
+                float scoreX = equalThreshX > 0f
+                        ? Math.abs(rawX + visOffsetX - snapX.position) / equalThreshX : 0f;
+                float scoreY = equalThreshY > 0f
+                        ? Math.abs(rawY + visOffsetY - snapY.position) / equalThreshY : 0f;
+                useX = scoreX <= scoreY;
+                useY = !useX;
+            }
+        }
+
+        float[] segments = null;
+        if (useX) {
+            snappedX = FreePlacementMath.clampNorm(snapX.position - visOffsetX, spanNormX);
+            snappedY = FreePlacementMath.clampNorm(snapX.crossCenter - spanNormY / 2f, spanNormY);
+            mActiveEqualSnapX = snapX.position;
+            mActiveEqualSnapY = Float.NaN;
+            float guideYPx = freeCoordToPixelY(snappedY) + itemH / 2f;
+            segments = new float[] {
+                    freeCoordToPixelX(snapX.gap1Start), guideYPx,
+                    freeCoordToPixelX(snapX.gap1End), guideYPx,
+                    freeCoordToPixelX(snapX.gap2Start), guideYPx,
+                    freeCoordToPixelX(snapX.gap2End), guideYPx};
+        } else if (useY) {
+            snappedY = FreePlacementMath.clampNorm(snapY.position - visOffsetY, spanNormY);
+            snappedX = FreePlacementMath.clampNorm(snapY.crossCenter - spanNormX / 2f, spanNormX);
+            mActiveEqualSnapY = snapY.position;
+            mActiveEqualSnapX = Float.NaN;
+            float guideXPx = freeCoordToPixelX(snappedX) + itemW / 2f;
+            segments = new float[] {
+                    guideXPx, freeCoordToPixelY(snapY.gap1Start),
+                    guideXPx, freeCoordToPixelY(snapY.gap1End),
+                    guideXPx, freeCoordToPixelY(snapY.gap2Start),
+                    guideXPx, freeCoordToPixelY(snapY.gap2End)};
+        } else {
+            mActiveEqualSnapX = Float.NaN;
+            mActiveEqualSnapY = Float.NaN;
+        }
+        if (!Arrays.equals(mEqualGapSegmentsPx, segments)) {
+            mEqualGapSegmentsPx = segments;
+            invalidate();
+        }
+
+        outFree[0] = snappedX;
+        outFree[1] = snappedY;
+        outGuides[0] = useX || useY || Math.abs(snappedX - rawX) > 1e-5f
+                ? freeCoordToPixelX(snappedX) + itemW / 2f : -1f;
+        outGuides[1] = useX || useY || Math.abs(snappedY - rawY) > 1e-5f
+                ? freeCoordToPixelY(snappedY) + itemH / 2f : -1f;
+        return true;
+    }
+
+    /** Drops equal-gap candidates whose normalized position is out of bounds. */
+    private static FreePlacementMath.EqualGapSnap[] inBoundsSnaps(
+            FreePlacementMath.EqualGapSnap[] snaps, float visOffset, float spanNorm) {
+        ArrayList<FreePlacementMath.EqualGapSnap> out = new ArrayList<>();
+        for (FreePlacementMath.EqualGapSnap snap : snaps) {
+            float norm = snap.position - visOffset;
+            if (norm >= -1e-4f && norm <= 1f - spanNorm + 1e-4f) {
+                out.add(snap);
+            }
+        }
+        return out.toArray(new FreePlacementMath.EqualGapSnap[0]);
+    }
+
+    private static float[] toFloatArray(ArrayList<Float> list) {
+        float[] result = new float[list.size()];
+        for (int i = 0; i < list.size(); i++) {
+            result[i] = list.get(i);
+        }
+        return result;
+    }
+
+    /**
+     * Computes the half-cell target for a drag center pixel.
+     *
+     * @param outHalf int[2] receiving half-cell coordinates
+     * @return true if subgrid applies and the item fits in the grid
+     */
+    public boolean computeSubgridHalfTarget(int pixelX, int pixelY, int spanX, int spanY,
+            int[] outHalf) {
+        if (!isSubgridEnabled()) {
+            return false;
+        }
+        int hStartPadding = getPaddingLeft() + (int) Math.ceil(getUnusedHorizontalSpace() / 2f);
+        int halfX = SubgridMath.snapHalfCoordinate(pixelX, hStartPadding, mCellWidth,
+                mBorderSpace.x, spanX, mCountX);
+        int halfY = SubgridMath.snapHalfCoordinate(pixelY, getPaddingTop(), mCellHeight,
+                mBorderSpace.y, spanY, mCountY);
+        if (halfX < 0 || halfY < 0) {
+            return false;
+        }
+        outHalf[0] = halfX;
+        outHalf[1] = halfY;
+        return true;
+    }
+
+    /**
+     * Whether the half-cell region at {@code (halfX, halfY)} is free of other items,
+     * checked at half-cell resolution against the children's current positions.
+     */
+    public boolean isSubgridRegionVacant(int halfX, int halfY, int spanX, int spanY,
+            View dragView) {
+        if (PreferenceCacheExtensionsKt.firstCached(pref.getAllowWidgetOverlap())) {
+            return true;
+        }
+        int childCount = mShortcutsAndWidgets.getChildCount();
+        for (int i = 0; i < childCount; i++) {
+            View child = mShortcutsAndWidgets.getChildAt(i);
+            if (child == dragView) continue;
+            CellLayoutLayoutParams lp = (CellLayoutLayoutParams) child.getLayoutParams();
+            if (SubgridMath.overlapsHalf(halfX, halfY, spanX, spanY,
+                    SubgridMath.halfCoord(lp.getCellX(), lp.getSubCellX()),
+                    SubgridMath.halfCoord(lp.getCellY(), lp.getSubCellY()),
+                    lp.cellHSpan, lp.cellVSpan)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Returns a no-displacement solution placing the dragged item at the half-cell
+     * target under the drag center, or null if subgrid does not apply or that spot is
+     * occupied (in which case the caller falls back to whole-cell reorder).
+     */
+    @Nullable
+    private ItemConfiguration findSubgridSolution(int pixelX, int pixelY, int spanX, int spanY,
+            View dragView) {
+        int[] half = new int[2];
+        if (!computeSubgridHalfTarget(pixelX, pixelY, spanX, spanY, half)) {
+            return null;
+        }
+        if (!isSubgridRegionVacant(half[0], half[1], spanX, spanY, dragView)) {
+            return null;
+        }
+        ItemConfiguration solution = new ItemConfiguration();
+        copyCurrentStateToSolution(solution);
+        solution.cellX = SubgridMath.cellOfHalf(half[0]);
+        solution.cellY = SubgridMath.cellOfHalf(half[1]);
+        solution.subCellX = SubgridMath.subOfHalf(half[0]);
+        solution.subCellY = SubgridMath.subOfHalf(half[1]);
+        solution.spanX = spanX;
+        solution.spanY = spanY;
+        solution.isSolution = true;
+        return solution;
     }
 
     public boolean isRegionVacant(int x, int y, int spanX, int spanY) {
