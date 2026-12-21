@@ -73,7 +73,7 @@
     <plurals name="time_years_ago">
         <item quantity="other">%d年</item>
     </plurals>
-    <string name="managed_by_lawnchair">Lawnchair に管理されています</string>
+    <string name="managed_by_lawnchair">Moba Launcher に管理されています</string>
     <!-- When mentioning settings UI -->
     <string name="smartspace_preferences">設定</string>
     <string name="settings_button_text">ホーム設定</string>
@@ -81,7 +81,7 @@
     <string name="title_change_settings">設定を変更</string>
     <!--
 
-    General "words" used throughout Lawnchair
+    General "words" used throughout Moba Launcher
 
     -->
     <string name="others_category_label">その他</string>
@@ -135,7 +135,7 @@
     <string name="my_folder_label">自分のフォルダー</string>
     <string name="sort_active_items_action">アクティブなアイテムを整理</string>
     <!-- A11y description -->
-    <string name="accessibility_service_description">ジェスチャー操作時に特定の操作、例えばスマートフォンのロックなどをするにはLawnchairにユーザー補助機能へのアクセスを許可する必要があります。\n\nLawnchairはユーザーの操作を監視しませんが、全てのユーザー補助機能にはこの機能を要求します。Lawnchairはシステムから送信された全てのイベントを削除します。\n\nLawnchairはスマートフォンをロックしたり、最近使ったアプリを管理したりするために、performGlobalActionユーザー補助機能を使用します。</string>
+    <string name="accessibility_service_description">ジェスチャー操作時に特定の操作、例えばスマートフォンのロックなどをするにはMoba Launcherにユーザー補助機能へのアクセスを許可する必要があります。\n\nMoba Launcherはユーザーの操作を監視しませんが、全てのユーザー補助機能にはこの機能を要求します。Moba Launcherはシステムから送信された全てのイベントを削除します。\n\nMoba Launcherはスマートフォンをロックしたり、最近使ったアプリを管理したりするために、performGlobalActionユーザー補助機能を使用します。</string>
     <string name="x_with_y_count">%1$s (%2$d)</string>
     <string name="x_by_y">%1$d &#xd7; %2$d</string>
     <string name="x_and_y">%1$s &amp; %2$s</string>
@@ -176,7 +176,7 @@
     <string name="backup_and_restore_description">現在の設定を保存し、バックアップを復元</string>
     <string name="about_label">このアプリについて</string>
     <string name="app_info_drop_target_label">アプリ情報</string>
-    <string name="debug_restart_launcher">Lawnchair を再起動</string>
+    <string name="debug_restart_launcher">Moba Launcher を再起動</string>
     <string name="experimental_features_label">実験的機能</string>
     <!-- Experimental features -->
     <string name="workspace_label">ワークスペース</string>
@@ -233,13 +233,13 @@
     <string name="dismissed_prediction_apps_label_with_count">ブロックしたアプリ (%1$d)</string>
     <string name="prediction_system_settings">システム管理の提案</string>
     <string name="missing_usage_access_label">使用状況へのアクセスが必要です</string>
-    <string name="missing_usage_access_desc">アプリの提案を改善するには、 <xliff:g id="name" example="Lawnchair">%1$s</xliff:g> の使用状況へのアクセスをオンにしてください</string>
+    <string name="missing_usage_access_desc">アプリの提案を改善するには、 <xliff:g id="name" example="Moba Launcher">%1$s</xliff:g> の使用状況へのアクセスをオンにしてください</string>
     <!--
 
     Notifications
 
     -->
-    <string name="set_default_launcher_tip">ショートカットと追加機能にアクセスするには、Lawnchair をデフォルトのランチャーとして設定してください。</string>
+    <string name="set_default_launcher_tip">ショートカットと追加機能にアクセスするには、Moba Launcher をデフォルトのランチャーとして設定してください。</string>
     <string name="notification_dots">通知ドット</string>
     <string name="show_notification_count">通知の数を表示</string>
     <string name="notification_dots_color">通知ドットの色</string>
@@ -327,19 +327,18 @@
     <!-- Icon pack settings -->
     <string name="icon_pack">アイコンパック</string>
     <string name="get_more_icon_packs">Get more icons</string>
-    <string name="themed_icons_system">Icons from supported apps</string>
-    <string name="themed_icons_source_title">Themed icon pack</string>
-    <string name="what_to_apply_first">What to apply first</string>
+    <string name="fallback_icon_source_title">Fallback icon source</string>
     <string name="system_icons">システムアイコン</string>
     <string name="force_monochrome_label">モノクロを強制</string>
     <string name="force_monochrome_description">現在のアクセントカラーで未対応アプリのアイコンを再配色します。</string>
     <string name="enforce_themed_icons_title">Enforce themed icons</string>
-    <string name="enforce_themed_icons_description">Restyle unsupported apps to match themed icons</string>
+    <string name="enforce_themed_icons_description">Even to unsupported apps (not recommended)</string>
     <string name="themed_icon_title">テーマアイコン</string>
-    <string name="themed_icons_description">Themes supported app icons to match your color scheme</string>
+    <string name="themed_icons_description">Adapt supported app icons to match your device\'s theme and color scheme. These icons are applied on top of your existing icon packs.</string>
     <string name="themed_icons_off_label">オフ</string>
     <string name="themed_icons_home_label">ホーム画面</string>
     <string name="themed_icons_home_and_drawer_label">ホーム画面とドロワー</string>
+    <string name="themed_icons_no_fallback">No fallback</string>
     <string name="lawnicons_not_installed_description">サポートされているアイコンパックがありません</string>
     <string name="advanced_icon_settings_title">Advanced icon settings</string>
     <string name="reshape_unthemed_icons_title">Reshape unthemed icons</string>
@@ -438,11 +437,11 @@
     <string name="torch_status_on">ライトをオン</string>
     <string name="torch_action_off">タップしてオフにする</string>
     <!-- Onboarding strings -->
-    <string name="onboarding_open_settings_title">Lawnchairをセットアップする</string>
+    <string name="onboarding_open_settings_title">Moba Launcherをセットアップする</string>
     <string name="onboarding_open_settings_subtitle">ホーム画面を長押しして設定を開きます</string>
-    <string name="onboarding_major_upgrade_title">新しいLawnchairを使おう</string>
+    <string name="onboarding_major_upgrade_title">新しいMoba Launcherを使おう</string>
     <string name="onboarding_major_upgrade_subtitle">最新情報を見る</string>
-    <string name="onboarding_welcome">Lawnchair へようこそ！</string>
+    <string name="onboarding_welcome">Moba Launcher へようこそ！</string>
     <string name="onboarding_swipe_up">上にスワイプしてアプリドロワーを開く</string>
     <!-- Smartspacer strings -->
     <string name="maximum_number_of_targets">ターゲットの最大数</string>
@@ -453,7 +452,7 @@
     <string name="event_provider_missing_notification_dots"><xliff:g example="My Provider" id="providerName">%1$s</xliff:g>を使用するには、通知ドットの機能をオンにします</string>
     <!-- Toggle button for enabling Smartspace -->
     <string name="smartspace_widget_toggle_label">ホーム画面に表示します</string>
-    <string name="smartspace_widget_toggle_description">Lawnchair ウィジェットで At a Glance を追加できます</string>
+    <string name="smartspace_widget_toggle_description">Moba Launcher ウィジェットで At a Glance を追加できます</string>
     <!-- List of available providers -->
     <string name="smartspace_mode_label">At a Glance のプロバイダー</string>
     <string name="smartspace_mode_google">Google</string>
@@ -545,15 +544,15 @@
     <string name="gesture_handler_open_assistant">アシスタントを起動する</string>
     <string name="pick_app_for_gesture">アプリを選択</string>
     <string name="dt2s_admin_hint_title">管理者権限が必要です</string>
-    <string name="dt2s_admin_hint">端末をスリープ状態にするには、Lawnchair をデバイス管理アプリに設定する必要があります。「設定を開く」をタップし、「このデバイス管理アプリを有効にする」をタップしてください。</string>
+    <string name="dt2s_admin_hint">端末をスリープ状態にするには、Moba Launcher をデバイス管理アプリに設定する必要があります。「設定を開く」をタップし、「このデバイス管理アプリを有効にする」をタップしてください。</string>
     <string name="dt2s_admin_warning">端末をスリープ状態にするジェスチャーが無効になります。</string>
     <string name="d2ts_recents_a11y_hint_title">ユーザー補助サービスを有効にする</string>
     <string name="sleep_a11y_hint">デバイスを置いてスリープ</string>
     <string name="notifications_fallback_a11y_hint">通知パネルを開く</string>
     <string name="quick_settings_a11y_hint">クイック設定パネルを開く</string>
     <string name="recents_screen_a11y_hint">タスク管理画面を開く</string>
-    <string name="generic_a11y_hint">%1$s を行うには、Lawnchair のユーザー補助サービスを有効にしてください。「設定を開く」をタップし、「Lawnchair」を選択して「Lawnchair の使用」をオンにしてください。</string>
-    <string name="generic_a11y_disclaimer">Lawnchair はこの操作を実行するために、ユーザー補助の performGlobalAction メソッドを使用します。これは他のアプリの監視を許可する機密性の高い権限ですが、Lawnchair にはその機能は実装されておらず、いかなるイベントも受信しません。</string>
+    <string name="generic_a11y_hint">%1$s を行うには、Moba Launcher のユーザー補助サービスを有効にしてください。「設定を開く」をタップし、「Moba Launcher」を選択して「Moba Launcher の使用」をオンにしてください。</string>
+    <string name="generic_a11y_disclaimer">Moba Launcher はこの操作を実行するために、ユーザー補助の performGlobalAction メソッドを使用します。これは他のアプリの監視を許可する機密性の高い権限ですが、Moba Launcher にはその機能は実装されておらず、いかなるイベントも受信しません。</string>
     <string name="sleep_mode_label">スリープモード</string>
     <string name="sleep_mode_auto">自動</string>
     <string name="sleep_mode_root">Root</string>
@@ -564,7 +563,7 @@
     Bug reporting
 
     -->
-    <string name="lawnchair_bug_report">Lawnchair のバグレポート</string>
+    <string name="lawnchair_bug_report">Moba Launcher のバグレポート</string>
     <string name="crash_report_notif_title">%1$s がクラッシュしました</string>
     <string name="action_upload_crash_report">クラッシュログをアップロード</string>
     <string name="action_upload_error">アップロードに失敗しました</string>
@@ -581,9 +580,10 @@
     <!-- General and home screen settings -->
     <string name="home_screen_rotation_label">ホーム画面の回転</string>
     <string name="home_screen_rotation_description">デバイスが回転したときホーム画面も回転することを許可する</string>
-    <string name="pan_to_move_icon_label">Tilt to switch pages</string>
-    <string name="pan_to_move_icon_description">When moving items, tilt left for the previous page or right for the next page</string>
+    <string name="pan_to_move_icon_label">Tilt to swipe pages</string>
+    <string name="pan_to_move_icon_description">Tilt your phone left or right to move between pages during rearrangement of apps/widgets</string>
     <string name="pan_to_move_sensitivity_label">Tilt sensitivity</string>
+    <string name="pan_to_move_sensor_unavailable">Pan to move is unavailable because no motion sensor could be registered.</string>
     <string name="auto_updater_label">自動的にアップデートを確認</string>
     <string name="auto_updater_description">「このアプリについて」の画面を開くときNightlyのアップデートを確認します</string>
     <string name="live_information_label">ライブ情報</string>
@@ -681,7 +681,7 @@
     <string name="unfolded_label">展開</string>
     <string name="when_folded_label">折りたたまれた時</string>
     <string name="when_unfolded_label">展開された時</string>
-    <string name="unfolded_grid_description">Lawnchairは２つのページを使い大きなディスプレイに対応させます</string>
+    <string name="unfolded_grid_description">Moba Launcherは２つのページを使い大きなディスプレイに対応させます</string>
     <string name="foldable_columns_error">折り畳まれた値は展開した値以下である必要があります。必要に応じて自動的に調整されます。</string>
     <string name="hotseat_bottom_space_label">下の余白</string>
     <string name="page_indicator_height">ページインジケーターの高さ</string>
@@ -728,7 +728,7 @@
     <string name="folder_animation_speed_default">デフォルト</string>
     <string name="folder_animation_speed_fast">Fast</string>
     <!-- Quickstep settings -->
-    <string name="quickswitch_ignored_warning">Lawnchairが最近使ったアプリを表示するプロバイダーとして設定されていないため、これらの機能は無視されます</string>
+    <string name="quickswitch_ignored_warning">Moba Launcherが最近使ったアプリを表示するプロバイダーとして設定されていないため、これらの機能は無視されます</string>
     <string name="quickstep_incompatible">互換性のないシステム統合</string>
     <string name="quickstep_incompatible_description">お使いのデバイスは %1$s が提供する Quickstep として知られているシステムジェスチャーが設定されていますが、 %1$s のこのバージョンはお使いの Android のバージョンと互換性がありません。デバイスを引き続き使用するには、%1$s の更新をアンインストールするか、システムジェスチャープロバイダとして %1$s を無効にしてください。</string>
     <string name="custom_translucent_background_alpha_label">Custom background opacity</string>

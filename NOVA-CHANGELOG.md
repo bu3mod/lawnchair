@@ -279,3 +279,26 @@ Rules (user, 2026-12-19):
 - Not yet verified on device; awaiting user retest (folder creation
   slow/fast, onto folder, free mode on/off; JSON export/import;
   backup migration from GitHub v11).
+
+## nova-v13-moba-launcher (2026-12-21, commit 4e0226f)
+- Rename branding to "Moba Launcher" (user request): app label
+  (derived_app_name, debug/release), in-app product-name strings in
+  all locales (1,311 occurrences, 63 files), backup file prefix
+  Moba_Backup, layout JSON file prefix Moba-layout-, README/NOTICE
+  fork branding.
+- Unchanged for compatibility/compliance: package app.lawnchair.debug
+  (overwrite-install keeps layout/data), signing key, DB and backup
+  format identifiers (.lawnchairbackup, lawnchair-nova-layout schema),
+  class/package names, icon, copyright headers, license texts,
+  upstream Lawnchair credit and unofficial-fork notice. The
+  sponsored-search revenue-share string still names Lawnchair (it
+  describes the upstream agreement). About screen title follows the
+  app label automatically.
+- APK: MobaLauncher-nova-v13-moba-launcher.apk (17,984,172 bytes)
+  SHA-256 f51dbdfa7fdb124cb7be976b5628226b0cc429afb03773e1fa977c979804c9aa
+- Verified: spotlessCheck + release build success, aapt
+  application-label "Moba Launcher", package app.lawnchair.debug,
+  versionName 16.Dev.(4e0226f), apksigner cert SHA-256
+  b96db883...afb1bf4 (same as v11/v12), SHA256SUMS all 13 versions OK.
+- Not yet verified on device; awaiting user retest (overwrite
+  install, label in drawer/settings/About, layout preserved).

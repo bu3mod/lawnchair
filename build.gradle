@@ -246,7 +246,7 @@ android {
 
         debug {
             applicationIdSuffix ".debug"
-            resValue("string", "derived_app_name", "Lawnchair (Debug)")
+            resValue("string", "derived_app_name", "Moba Launcher (Debug)")
 
             manifestPlaceholders.quickstepMinSdk = "0"
             manifestPlaceholders.quickstepMaxSdk = "100000"
@@ -261,7 +261,7 @@ android {
             // solely for data continuity; this is a non-debuggable release.
             applicationIdSuffix ".debug"
             debuggable false
-            resValue("string", "derived_app_name", "Lawnchair")
+            resValue("string", "derived_app_name", "Moba Launcher")
             minifyEnabled true
             shrinkResources true
             pseudoLocalesEnabled false

@@ -63,7 +63,7 @@ object LayoutJson {
 
     fun generateFileName(): String {
         val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
-        return "Lawnchair-layout-$stamp.json"
+        return "Moba-layout-$stamp.json"
     }
 
     suspend fun exportTo(context: Context, uri: Uri) = withContext(Dispatchers.IO) {
