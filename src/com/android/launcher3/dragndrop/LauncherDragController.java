@@ -24,6 +24,7 @@ import static com.android.launcher3.LauncherState.EDIT_MODE;
 import static com.android.launcher3.LauncherState.NORMAL;
 import static com.android.launcher3.util.Executors.MAIN_EXECUTOR;
 
+import android.content.res.Resources;
 import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
 import android.view.HapticFeedbackConstants;
@@ -38,9 +39,11 @@ import com.android.launcher3.DragSource;
 import com.android.launcher3.DropTarget;
 import com.android.launcher3.DropTarget.DragObject;
 import com.android.launcher3.Launcher;
+import com.android.launcher3.R;
 import com.android.launcher3.accessibility.DragViewStateAnnouncer;
 import com.android.launcher3.dragndrop.DragOptions.PreDragCondition;
 import com.android.launcher3.model.data.ItemInfo;
+import com.android.launcher3.states.SpringLoadedState;
 import com.android.launcher3.util.TouchUtil;
 import com.android.launcher3.widget.util.WidgetDragScaleUtils;
 
@@ -124,10 +127,20 @@ public class LauncherDragController extends DragController<Launcher> {
         mIsInPreDrag = mOptions.preDragCondition != null
                 && !mOptions.preDragCondition.shouldStartDrag(0);
 
-        // Nova-parity: the dragged item keeps its original size. Stock scaled widgets
-        // down to the shrunk workspace and enlarged icons by pre_drag_view_scale during
-        // pre-drag; with no workspace shrink neither applies.
-        final float scalePx = 0f;
+        // Nova-parity (nova-v14): with free placement ON there is no workspace
+        // shrink, so the dragged item keeps its original size. In grid/subgrid
+        // mode the shrink is back, so restore the stock DragView scaling: widgets
+        // scale down to the shrunk workspace, icons enlarge by
+        // pre_drag_view_scale during pre-drag.
+        final float scalePx;
+        if (!SpringLoadedState.isShrinkEnabled(mActivity)) {
+            scalePx = 0f;
+        } else if (originalView.getViewType() == DraggableView.DRAGGABLE_WIDGET) {
+            scalePx = mIsInPreDrag ? 0f : getWidgetDragScalePx(drawable, view, dragInfo);
+        } else {
+            Resources res = mActivity.getResources();
+            scalePx = mIsInPreDrag ? res.getDimensionPixelSize(R.dimen.pre_drag_view_scale) : 0f;
+        }
         final DragView dragView = mDragObject.dragView = drawable != null
                 ? new LauncherDragView(
                 mActivity,

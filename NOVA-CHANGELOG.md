@@ -302,3 +302,33 @@ Rules (user, 2026-12-19):
   b96db883...afb1bf4 (same as v11/v12), SHA256SUMS all 13 versions OK.
 - Not yet verified on device; awaiting user retest (overwrite
   install, label in drawer/settings/About, layout preserved).
+
+## nova-v14-grid-shrink (2026-12-21, commit 5a105fb)
+- Spring-loaded workspace shrink restored ONLY when free placement is
+  OFF (grid/subgrid mode), per user video/photo + correction
+  (2026-12-21: dragging at full size in grid mode is hard to move;
+  free-placement drags must NOT shrink). Stock shrink back in grid
+  mode: page card background, dimming scrim, wallpaper depth,
+  neighbouring pages peek, DragView widget scale-down / icon
+  pre-drag enlarge. Free placement ON keeps the nova-v6/v13
+  no-shrink drag exactly (scale 1.0, no card/scrim/depth).
+- Condition read from the free-placement preference at drag/state
+  transition (SpringLoadedState.isShrinkEnabled); toggling mid-drag
+  does not affect the current drag.
+- Top delete/uninstall drop-target bar stays deleted (nova-v9);
+  long-press menu remains the replacement. The bar's reserved band
+  above the shrunk page stays empty. Overview/edit-mode shrink
+  unchanged. Edge-hover page change (nova-v6) kept.
+- Coordinates: stock DragController maps the drag point through the
+  workspace scale, so drop/folder visual-center judgement
+  (nova-v12) works in unscaled CellLayout coordinates in both modes.
+- APK: MobaLauncher-nova-v14-grid-shrink.apk (18,000,616 bytes)
+  SHA-256 2684b123b607cae5f850fc968edebaeac62c113b0271fa6b2f9c4571c80ab0dc
+- Verified: spotlessCheck + release build success (rebuilt after
+  commit), aapt label "Moba Launcher", package app.lawnchair.debug,
+  versionName 16.Dev.(5a105fb), apksigner cert SHA-256
+  b96db883...afb1bf4 (same as v11-v13), SHA256SUMS all 14 versions
+  OK on yuta and VM, HTTP 200.
+- Not yet verified on device; awaiting user retest (free OFF drag:
+  shrink card appears, drop lands under finger, folder creation,
+  page change; free ON drag: no shrink, snap/folder unchanged).

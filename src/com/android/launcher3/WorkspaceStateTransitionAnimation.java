@@ -62,6 +62,7 @@ import com.android.launcher3.anim.SpringAnimationBuilder;
 import com.android.launcher3.graphics.Scrim;
 import com.android.launcher3.graphics.SysUiScrim;
 import com.android.launcher3.states.EditModeState;
+import com.android.launcher3.states.SpringLoadedState;
 import com.android.launcher3.states.StateAnimationConfig;
 import com.android.launcher3.util.DynamicResource;
 import com.android.systemui.plugins.ResourceProvider;
@@ -220,9 +221,12 @@ public class WorkspaceStateTransitionAnimation {
             PageAlphaProvider pageAlphaProvider, PropertySetter propertySetter,
             StateAnimationConfig config) {
         float pageAlpha = pageAlphaProvider.getPageAlpha(childIndex);
-        // Nova-parity: the rounded page-card background belongs to edit mode only.
-        // During a drag (SpringLoadedState) pages stay full-size with no card.
-        float springLoadedProgress = (state instanceof EditModeState) ? 1f : 0f;
+        // Nova-parity (nova-v14): the rounded page-card background shows in edit
+        // mode and during a drag only when the spring-loaded shrink is enabled
+        // (free placement OFF). Free-placement drags stay full-size with no card.
+        float springLoadedProgress = (state instanceof EditModeState
+                || (state instanceof SpringLoadedState
+                        && SpringLoadedState.isShrinkEnabled(mLauncher))) ? 1f : 0f;
         propertySetter.setFloat(cl,
                 CellLayout.SPRING_LOADED_PROGRESS, springLoadedProgress, ZOOM_OUT);
         Interpolator fadeInterpolator = config.getInterpolator(ANIM_WORKSPACE_FADE,
